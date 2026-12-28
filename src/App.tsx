@@ -19,6 +19,7 @@ import {
   writeRemindersToVault,
   readNotesFromFileList,
   saveImageToVault,
+  saveAttachmentToVault,
   readVaultTextFile,
   createVaultFolder,
 } from './services/vaultService';
@@ -462,6 +463,22 @@ export default function App() {
         ...prev,
       ]);
       return { src: blobUrl, embedName };
+    }
+    return null;
+  };
+
+  const handleSaveVaultAttachment = async (
+    file: File
+  ): Promise<{ fileName: string; blobUrl: string; ext: string } | null> => {
+    if (vaultMode === 'fs-access' && vaultHandle) {
+      const saved = await saveAttachmentToVault(vaultHandle, file);
+      setImageMap((prev) => {
+        const next = new Map(prev);
+        next.set(saved.fileName.toLowerCase(), saved.blobUrl);
+        return next;
+      });
+      showToast(`Added ${saved.fileName} to vault`);
+      return saved;
     }
     return null;
   };
@@ -1231,6 +1248,7 @@ export default function App() {
                 folders={folders}
                 imageMap={imageMap}
                 onSaveImage={vaultMode === 'fs-access' ? handleSaveVaultImage : undefined}
+                onSaveAttachment={vaultMode === 'fs-access' ? handleSaveVaultAttachment : undefined}
                 onChange={(updates) => handleUpdateNote(selectedNote.id, updates)}
                 onDelete={() => handleDeleteNote(selectedNote.id)}
                 onRestore={() => handleRestoreNote(selectedNote.id)}
@@ -1259,6 +1277,7 @@ export default function App() {
                   folders={folders}
                   imageMap={imageMap}
                   onSaveImage={vaultMode === 'fs-access' ? handleSaveVaultImage : undefined}
+                  onSaveAttachment={vaultMode === 'fs-access' ? handleSaveVaultAttachment : undefined}
                   onChange={(updates) => handleUpdateNote(splitNote.id, updates)}
                   onDelete={() => handleDeleteNote(splitNote.id)}
                   onRestore={() => handleRestoreNote(splitNote.id)}

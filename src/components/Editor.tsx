@@ -65,6 +65,7 @@ import { Note } from '../types';
 import { safeGetItem, safeSetItem } from '../utils/storage';
 import { Indent } from '../extensions/Indent';
 import { ResizableImage } from '../extensions/ResizableImage';
+import { AttachmentEmbed } from '../extensions/AttachmentEmbed';
 import { extractTextFromImage, correctText } from '../services/geminiService';
 import { NoteIcon, ICON_LIST } from './NoteIcon';
 import { Tooltip } from './Tooltip';
@@ -97,6 +98,7 @@ interface EditorProps {
   folders?: string[];
   imageMap?: Map<string, string>;
   onSaveImage?: (file: File) => Promise<{ src: string; embedName?: string } | null>;
+  onSaveAttachment?: (file: File) => Promise<{ fileName: string; blobUrl: string; ext: string } | null>;
   onChange: (updates: Partial<Note>) => void;
   onDelete: () => void;
   onRestore?: () => void;
@@ -124,6 +126,7 @@ export function Editor({
   folders = [],
   imageMap,
   onSaveImage,
+  onSaveAttachment,
   onChange,
   onDelete,
   onRestore,
@@ -294,10 +297,39 @@ export function Editor({
     });
   };
 
-  const handleImageFilesDrop = async (files: FileList | File[]) => {
-    const imageFiles = Array.from(files).filter((f) => f.type.startsWith('image/'));
-    for (const file of imageFiles) {
-      await handleImageUpload(file);
+  const handleDroppedFiles = async (files: FileList | File[]) => {
+    const fileArr = Array.from(files);
+    for (const file of fileArr) {
+      if (file.type.startsWith('image/')) {
+        await handleImageUpload(file);
+      } else if (/\.(pdf|stl|3dm)$/i.test(file.name)) {
+        if (!editor) continue;
+        let fileName = file.name;
+        let fileUrl = URL.createObjectURL(file);
+        let ext = (file.name.split('.').pop() || '').toLowerCase();
+
+        if (onSaveAttachment) {
+          try {
+            const saved = await onSaveAttachment(file);
+            if (saved) {
+              fileName = saved.fileName;
+              fileUrl = saved.blobUrl;
+              ext = saved.ext;
+            }
+          } catch (err) {
+            console.warn('Could not save attachment to vault:', err);
+          }
+        }
+
+        editor
+          .chain()
+          .focus()
+          .insertContent({
+            type: 'attachmentEmbed',
+            attrs: { fileName, fileUrl, ext },
+          })
+          .run();
+      }
     }
   };
 
@@ -403,6 +435,7 @@ export function Editor({
         inline: true,
         allowBase64: true,
       }),
+      AttachmentEmbed,
       TaskList,
       TaskItem.configure({ nested: true }),
       Underline,
@@ -501,12 +534,14 @@ export function Editor({
         if (moved) return false;
         const files = event.dataTransfer?.files;
         if (files && files.length > 0) {
-          const hasImage = Array.from(files).some((f) => f.type.startsWith('image/'));
-          if (hasImage) {
+          const hasSupported = Array.from(files).some(
+            (f) => f.type.startsWith('image/') || /\.(pdf|stl|3dm)$/i.test(f.name)
+          );
+          if (hasSupported) {
             event.preventDefault();
             setIsDraggingImage(false);
             dragDepthRef.current = 0;
-            handleImageFilesDrop(files);
+            handleDroppedFiles(files);
             return true;
           }
         }
@@ -1378,11 +1413,15 @@ export function Editor({
           onDrop={(e) => {
             if (note.isTrashed || isRawMode) return;
             const files = e.dataTransfer?.files;
-            if (files && files.length > 0 && Array.from(files).some((f) => f.type.startsWith('image/'))) {
+            if (
+              files &&
+              files.length > 0 &&
+              Array.from(files).some((f) => f.type.startsWith('image/') || /\.(pdf|stl|3dm)$/i.test(f.name))
+            ) {
               e.preventDefault();
               dragDepthRef.current = 0;
               setIsDraggingImage(false);
-              handleImageFilesDrop(files);
+              handleDroppedFiles(files);
             }
           }}
           onMouseMove={(e) => {
@@ -1479,7 +1518,7 @@ export function Editor({
           {isDraggingImage && (
             <div className="absolute inset-3 z-30 rounded-xl border-2 border-dashed border-sky-400 bg-sky-500/10 backdrop-blur-[1px] flex flex-col items-center justify-center gap-2 pointer-events-none">
               <ImageIcon size={32} className="text-sky-400" />
-              <span className="text-sm font-semibold text-sky-300">Drop image(s) to insert into note</span>
+              <span className="text-sm font-semibold text-sky-300">Drop images, PDF, STL, or 3DM files</span>
             </div>
           )}
           {isProcessingImage && (

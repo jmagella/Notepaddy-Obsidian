@@ -8,6 +8,7 @@ const REMINDERS_FILENAME = '.notepaddy-reminders.json';
 
 const IGNORED_DIRS = new Set(['.obsidian', '.git', '.trash', '.notepaddy', 'node_modules', '.DS_Store']);
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
+const ATTACHMENT_EXT_RE = /\.(pdf|stl|3dm)$/i;
 
 let activeBlobUrls: string[] = [];
 
@@ -181,6 +182,12 @@ export async function readVaultNotes(
               rawContent: text,
               lastModified: file.lastModified,
             });
+          } else if (ATTACHMENT_EXT_RE.test(entry.name)) {
+            const blobUrl = registerBlobUrl(file);
+            imageMap.set(relPath.toLowerCase(), blobUrl);
+            if (!imageMap.has(entry.name.toLowerCase())) {
+              imageMap.set(entry.name.toLowerCase(), blobUrl);
+            }
           } else if (IMAGE_EXT_RE.test(entry.name)) {
             const blobUrl = registerBlobUrl(file);
             imageMap.set(relPath.toLowerCase(), blobUrl);
@@ -270,6 +277,21 @@ export async function saveImageToVault(
 
   const blobUrl = registerBlobUrl(file);
   return { embedName: fileName, blobUrl };
+}
+
+export async function saveAttachmentToVault(
+  rootHandle: FileSystemDirectoryHandle,
+  file: File
+): Promise<{ fileName: string; blobUrl: string; ext: string }> {
+  const safeName = (file.name || 'attachment').replace(/[<>:"/\\|?*\x00-\x1F]/g, '-').trim();
+  const ext = (safeName.split('.').pop() || '').toLowerCase();
+  const fileHandle = await rootHandle.getFileHandle(safeName, { create: true });
+  const writable = await fileHandle.createWritable();
+  await writable.write(file);
+  await writable.close();
+
+  const blobUrl = registerBlobUrl(file);
+  return { fileName: safeName, blobUrl, ext };
 }
 
 async function resolveDirectoryForPath(
@@ -401,6 +423,15 @@ export async function readNotesFromFileList(
       size: file.size,
       lastModified: file.lastModified,
     });
+
+    if (ATTACHMENT_EXT_RE.test(file.name)) {
+      const blobUrl = registerBlobUrl(file);
+      imageMap.set(innerPath.toLowerCase(), blobUrl);
+      if (!imageMap.has(file.name.toLowerCase())) {
+        imageMap.set(file.name.toLowerCase(), blobUrl);
+      }
+      continue;
+    }
 
     if (IMAGE_EXT_RE.test(file.name)) {
       const blobUrl = registerBlobUrl(file);

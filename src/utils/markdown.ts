@@ -179,14 +179,20 @@ export function markdownToHtml(md: string, imageMap?: Map<string, string>): stri
     return `@@CODEBLOCK_${idx}@@`;
   });
 
-  // Obsidian image embeds ![[image.png]] or ![[image.png|419]] (also recover escaped !\[\[...\]\])
+  // Obsidian image & CAD/PDF embeds ![[file.png|419]], ![[doc.pdf]], ![[part.stl]], ![[model.3dm]]
   processed = processed.replace(/!\\?\[\\?\[([^\]|\\]+)(?:\\?\|([^\]]+?))?\\?\]\\?\]/g, (full, target, param) => {
     const cleanTarget = target.replace(/\\([_*\[\]])/g, '$1').trim();
     const isImage = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(cleanTarget);
-    if (!isImage) return full;
+    const isAttachment = /\.(pdf|stl|3dm)$/i.test(cleanTarget);
+    if (!isImage && !isAttachment) return full;
 
     const resolvedSrc = resolveVaultImage(cleanTarget, imageMap);
     if (!resolvedSrc) return full;
+
+    if (isAttachment) {
+      const ext = (cleanTarget.split('.').pop() || '').toLowerCase();
+      return `\n<div data-obsidian-file="${escapeHtmlAttr(cleanTarget)}" data-file-url="${escapeHtmlAttr(resolvedSrc)}" data-file-ext="${escapeHtmlAttr(ext)}"></div>\n`;
+    }
 
     let widthAttr = '';
     if (param) {
@@ -292,6 +298,16 @@ export function htmlToMarkdown(html: string): string {
   });
 
   turndown.use(gfm);
+
+  // Obsidian PDF / STL / 3DM attachment embeds
+  turndown.addRule('obsidianAttachment', {
+    filter: (node) =>
+      node.nodeName === 'DIV' && Boolean((node as HTMLElement).getAttribute('data-obsidian-file')),
+    replacement: (_content, node) => {
+      const fileName = (node as HTMLElement).getAttribute('data-obsidian-file') || '';
+      return fileName ? `\n![[${fileName}]]\n` : '';
+    },
+  });
 
   // Obsidian image embeds ![[filename.png]] or ![[filename.png|width]]
   turndown.addRule('obsidianImage', {
