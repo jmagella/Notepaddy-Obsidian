@@ -30,6 +30,8 @@ import { safeGetItem, safeSetItem } from './utils/storage';
 
 const LOCAL_NOTES_KEY = 'notepaddy_obsidian_local_notes';
 const LOCAL_REMINDERS_KEY = 'notepaddy_obsidian_local_reminders';
+const LAST_NOTE_KEY = 'notepaddy_last_selected_note';
+const VAULT_CACHE_KEY = 'notepaddy_vault_cache_v1';
 const THEME_KEY = 'notepad_theme';
 const NOTE_STYLE_KEY = 'notepad_note_style';
 const REMINDER_STYLE_KEY = 'notepad_reminder_style';
@@ -76,6 +78,7 @@ export default function App() {
   const [vaultMode, setVaultMode] = useState<VaultMode>('none');
   const [vaultHandle, setVaultHandle] = useState<FileSystemDirectoryHandle | null>(null);
   const [savedVaultHandle, setSavedVaultHandle] = useState<FileSystemDirectoryHandle | null>(null);
+  const [needsReconnect, setNeedsReconnect] = useState<boolean>(false);
   const [isAutoConnecting, setIsAutoConnecting] = useState<boolean>(true);
   const [vaultName, setVaultName] = useState<string | null>(null);
   const [folders, setFolders] = useState<string[]>([]);
@@ -181,7 +184,8 @@ export default function App() {
     };
   }, [isResizingSidebar, sidebarWidth]);
 
-  // Automatically reconnect to the last opened vault if permission is already granted
+  // Automatically reconnect to the last opened vault if permission is already granted;
+  // otherwise load the cached snapshot immediately with a 1-click Resume Sync button.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -193,6 +197,30 @@ export default function App() {
           const alreadyGranted = await verifyVaultPermission(handle, false);
           if (!cancelled && alreadyGranted) {
             await loadFromDirectoryHandle(handle, true);
+            return;
+          }
+          // Permission reset by browser on reload: open cached notes immediately without blocking Welcome screen
+          const cachedRaw = safeGetItem(VAULT_CACHE_KEY);
+          if (!cancelled && cachedRaw) {
+            try {
+              const cached = JSON.parse(cachedRaw);
+              if (cached?.vaultName === handle.name && Array.isArray(cached.notes)) {
+                setVaultName(handle.name);
+                setVaultMode('readonly-folder');
+                setNeedsReconnect(true);
+                setNotes(cached.notes);
+                setFolders(cached.folders || []);
+                setReminders(cached.reminders || []);
+                const lastId = safeGetItem(LAST_NOTE_KEY);
+                setSelectedNoteId(
+                  lastId && cached.notes.some((n: Note) => n.id === lastId)
+                    ? lastId
+                    : cached.notes[0]?.id || null
+                );
+              }
+            } catch {
+              // ignore corrupt cache
+            }
           }
         }
       } catch {
@@ -205,6 +233,12 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (selectedNoteId) {
+      safeSetItem(LAST_NOTE_KEY, selectedNoteId);
+    }
+  }, [selectedNoteId]);
 
   useEffect(() => {
     notesRef.current = notes;
@@ -286,6 +320,7 @@ export default function App() {
 
     setVaultHandle(handle);
     setSavedVaultHandle(handle);
+    setNeedsReconnect(false);
     setVaultName(handle.name);
     setVaultMode('fs-access');
     setNotes(vaultNotes);
@@ -296,11 +331,29 @@ export default function App() {
     setVaultCanvases(loadedCanvases);
     setVaultFiles(loadedFiles);
     setReminders(vaultReminders);
-    if (!silent) {
-      setSelectedNoteId((prev) => (prev && vaultNotes.some((n) => n.id === prev) ? prev : vaultNotes[0]?.id || null));
-    }
+    const lastId = safeGetItem(LAST_NOTE_KEY);
+    setSelectedNoteId((prev) => {
+      if (prev && vaultNotes.some((n) => n.id === prev)) return prev;
+      if (lastId && vaultNotes.some((n) => n.id === lastId)) return lastId;
+      return vaultNotes[0]?.id || null;
+    });
     setLastSynced(Date.now());
     setSyncStatus('saved');
+
+    // Cache a lightweight snapshot for instant startup if browser resets folder permission on reload
+    try {
+      const cachePayload = JSON.stringify({
+        vaultName: handle.name,
+        notes: vaultNotes,
+        folders: vaultFolders,
+        reminders: vaultReminders,
+      });
+      if (cachePayload.length < 3_500_000) {
+        safeSetItem(VAULT_CACHE_KEY, cachePayload);
+      }
+    } catch {
+      // ignore quota errors
+    }
   };
 
   const handleOpenVaultPicker = async () => {
@@ -1250,6 +1303,18 @@ export default function App() {
           ) : null}
         </AnimatePresence>
       </main>
+
+      {needsReconnect && savedVaultHandle && (
+        <div className="no-print fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-slate-900 border border-sky-400/70 shadow-2xl text-xs text-slate-100">
+          <span>Viewing cached <strong>{savedVaultHandle.name}</strong></span>
+          <button
+            onClick={handleReconnectSavedVault}
+            className="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold transition-colors cursor-pointer"
+          >
+            Resume Live Sync
+          </button>
+        </div>
+      )}
 
       {toastMessage && (
         <div className="no-print fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-slate-800 border border-slate-700 text-xs font-medium text-white shadow-xl">
