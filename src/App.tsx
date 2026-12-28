@@ -21,6 +21,7 @@ import {
   saveImageToVault,
   saveAttachmentToVault,
   readVaultTextFile,
+  writeVaultTextFile,
   createVaultFolder,
 } from './services/vaultService';
 import { resetAiClient } from './services/geminiService';
@@ -529,6 +530,79 @@ export default function App() {
       return saved;
     }
     return null;
+  };
+
+  const handleCreateCanvas = async () => {
+    const defaultName = `Canvas ${format(new Date(), 'yyyy-MM-dd')}`;
+    const rawInput = window.prompt('New Obsidian Canvas name:', defaultName);
+    if (!rawInput) return;
+    const cleaned = rawInput
+      .trim()
+      .replace(/\.canvas$/i, '')
+      .replace(/[\\/:*?"<>|]/g, '-')
+      .trim();
+    if (!cleaned) return;
+
+    const existingPaths = new Set(vaultCanvases.map((c) => c.filePath.toLowerCase()));
+    let name = cleaned;
+    let filePath = `${name}.canvas`;
+    let counter = 2;
+    while (existingPaths.has(filePath.toLowerCase())) {
+      name = `${cleaned} (${counter++})`;
+      filePath = `${name}.canvas`;
+    }
+
+    const initialRaw = JSON.stringify({ nodes: [], edges: [] }, null, 2);
+    const newCanvas: VaultCanvas = {
+      id: filePath,
+      name,
+      filePath,
+      folder: '',
+      rawContent: initialRaw,
+      lastModified: Date.now(),
+    };
+
+    if (vaultMode === 'fs-access' && vaultHandle) {
+      try {
+        setSyncStatus('saving');
+        await writeVaultTextFile(vaultHandle, filePath, initialRaw);
+        setSyncStatus('saved');
+        setLastSynced(Date.now());
+      } catch (err) {
+        console.error('Failed to create canvas in vault:', err);
+        setSyncStatus('error');
+        showToast('Failed to create canvas file in vault');
+        return;
+      }
+    }
+
+    setVaultCanvases((prev) => [newCanvas, ...prev]);
+    setIsGraphViewOpen(false);
+    setSelectedImageId(null);
+    setSelectedBaseId(null);
+    setSelectedCanvasId(newCanvas.id);
+    if (view !== 'active') setView('active');
+    showToast(`Created ${filePath}`);
+  };
+
+  const handleSaveCanvas = async (canvasId: string, newRawJson: string) => {
+    const target = vaultCanvases.find((c) => c.id === canvasId);
+    setVaultCanvases((prev) =>
+      prev.map((c) =>
+        c.id === canvasId ? { ...c, rawContent: newRawJson, lastModified: Date.now() } : c
+      )
+    );
+    if (target && vaultMode === 'fs-access' && vaultHandle) {
+      try {
+        setSyncStatus('saving');
+        await writeVaultTextFile(vaultHandle, target.filePath, newRawJson);
+        setSyncStatus('saved');
+        setLastSynced(Date.now());
+      } catch (err) {
+        console.error('Failed to save canvas:', err);
+        setSyncStatus('error');
+      }
+    }
   };
 
   const handleUseBrowserStorage = () => {
@@ -1121,6 +1195,7 @@ export default function App() {
             onOpenVault={handleOpenVaultPicker}
             onRefreshVault={handleRefreshVault}
             onOpenDailyNote={handleOpenDailyNote}
+            onCreateCanvas={handleCreateCanvas}
             onToggleGraphView={() => setIsGraphViewOpen((v) => !v)}
             templates={templates}
             onCreateFromTemplate={handleCreateFromTemplate}
@@ -1181,6 +1256,7 @@ export default function App() {
                 canvas={selectedCanvas}
                 notes={notes}
                 imageMap={imageMap}
+                onSaveCanvas={handleSaveCanvas}
                 onOpenFilePath={(filePath) => {
                   const lower = filePath.toLowerCase();
                   const noteMatch = notes.find(

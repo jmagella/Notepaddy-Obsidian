@@ -112,6 +112,7 @@ interface SidebarProps {
   vaultCanvases: VaultCanvas[];
   selectedCanvasId: string | null;
   onSelectCanvas: (id: string) => void;
+  onCreateCanvas: () => void;
   searchInputRef?: RefObject<HTMLInputElement | null>;
   searchQuery: string;
   onSearchChange: (query: string) => void;
@@ -175,6 +176,7 @@ export function Sidebar({
   vaultCanvases,
   selectedCanvasId,
   onSelectCanvas,
+  onCreateCanvas,
   searchInputRef,
   searchQuery,
   onSearchChange,
@@ -600,6 +602,16 @@ export function Sidebar({
                   >
                     <CalendarCheck size={13} className="text-sky-400" />
                     Today&apos;s Daily Note
+                  </button>
+                  <button
+                    onClick={() => {
+                      onCreateCanvas();
+                      setShowNavMenu(false);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-2"
+                  >
+                    <LayoutDashboard size={13} className="text-amber-400" />
+                    New Canvas
                   </button>
                   <button
                     onClick={() => setShowTemplateMenu((v) => !v)}
@@ -1155,26 +1167,40 @@ export function Sidebar({
           )}
 
           {/* Collapsible Obsidian Bases & Canvases (.base / .canvas files) */}
-          {view === 'active' && (vaultBases.length > 0 || vaultCanvases.length > 0) && (() => {
+          {view === 'active' && (() => {
             const isBasesCollapsed = Boolean(collapsedFolders['__BASES_CANVASES__']);
+            const totalItems = vaultBases.length + vaultCanvases.length;
             return (
               <div className="space-y-1.5">
-                <button
-                  type="button"
-                  onClick={() => toggleFolderCollapse('__BASES_CANVASES__')}
-                  className="w-full text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider px-1.5 py-0.5 rounded-md flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors"
-                >
-                  <ChevronDown
-                    size={11}
-                    className={cn('shrink-0 transition-transform opacity-70', isBasesCollapsed && '-rotate-90')}
-                  />
-                  <Table size={10} />
-                  <span>Bases &amp; Canvases</span>
-                  <span className="text-slate-400 dark:text-slate-500 font-medium ml-auto">
-                    {vaultBases.length + vaultCanvases.length}
-                  </span>
-                </button>
-                {!isBasesCollapsed && (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => toggleFolderCollapse('__BASES_CANVASES__')}
+                    className="flex-1 text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider px-1.5 py-0.5 rounded-md flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors"
+                  >
+                    <ChevronDown
+                      size={11}
+                      className={cn('shrink-0 transition-transform opacity-70', isBasesCollapsed && '-rotate-90')}
+                    />
+                    <Table size={10} />
+                    <span>Bases &amp; Canvases</span>
+                    <span className="text-slate-400 dark:text-slate-500 font-medium ml-auto">
+                      {totalItems}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onCreateCanvas();
+                    }}
+                    className="p-1 rounded-md text-slate-400 hover:text-amber-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors"
+                    title="New Obsidian Canvas"
+                  >
+                    <Plus size={11} />
+                  </button>
+                </div>
+                {!isBasesCollapsed && totalItems > 0 && (
                   <div className="space-y-1.5">
                     {vaultBases
                       .filter((b) => !searchQuery || b.name.toLowerCase().includes(searchQuery.toLowerCase()))

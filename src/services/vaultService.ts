@@ -260,6 +260,18 @@ export async function readVaultTextFile(
   }
 }
 
+export async function writeVaultTextFile(
+  rootHandle: FileSystemDirectoryHandle,
+  filePath: string,
+  content: string
+): Promise<void> {
+  const { dir, fileName } = await resolveDirectoryForPath(rootHandle, filePath, true);
+  const fileHandle = await dir.getFileHandle(fileName, { create: true });
+  const writable = await fileHandle.createWritable();
+  await writable.write(content);
+  await writable.close();
+}
+
 export async function saveImageToVault(
   rootHandle: FileSystemDirectoryHandle,
   file: File,

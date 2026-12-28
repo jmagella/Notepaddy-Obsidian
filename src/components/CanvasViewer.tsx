@@ -9,7 +9,15 @@ import {
   ChevronLeft,
   FileText,
   Link as LinkIcon,
+  Plus,
+  SquareDashed,
+  Trash2,
+  Type,
+  Tag,
 } from 'lucide-react';
+import { generateId } from '../utils';
+
+export type CanvasSide = 'top' | 'right' | 'bottom' | 'left';
 
 interface CanvasNode {
   id: string;
@@ -29,9 +37,9 @@ interface CanvasNode {
 interface CanvasEdge {
   id: string;
   fromNode: string;
-  fromSide?: 'top' | 'right' | 'bottom' | 'left';
+  fromSide?: CanvasSide;
   toNode: string;
-  toSide?: 'top' | 'right' | 'bottom' | 'left';
+  toSide?: CanvasSide;
   color?: string;
   label?: string;
 }
@@ -45,6 +53,8 @@ const CANVAS_COLORS: Record<string, string> = {
   '6': '#a855f7',
 };
 
+const COLOR_KEYS = ['', '1', '2', '3', '4', '5', '6'];
+const SIDES: CanvasSide[] = ['top', 'right', 'bottom', 'left'];
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 
 interface CanvasViewerProps {
@@ -52,28 +62,27 @@ interface CanvasViewerProps {
   notes?: Note[];
   imageMap?: Map<string, string>;
   onOpenFilePath?: (filePath: string) => void;
+  onSaveCanvas?: (canvasId: string, newRawJson: string) => void;
   isMobile?: boolean;
   onBack?: () => void;
 }
 
-function getAnchorPoint(node: CanvasNode, side: 'top' | 'right' | 'bottom' | 'left' | undefined, minX: number, minY: number) {
-  const x = node.x - minX;
-  const y = node.y - minY;
+function getAnchorPoint(node: CanvasNode, side: CanvasSide | undefined) {
   switch (side) {
     case 'top':
-      return { x: x + node.width / 2, y };
+      return { x: node.x + node.width / 2, y: node.y };
     case 'bottom':
-      return { x: x + node.width / 2, y: y + node.height };
+      return { x: node.x + node.width / 2, y: node.y + node.height };
     case 'left':
-      return { x, y: y + node.height / 2 };
+      return { x: node.x, y: node.y + node.height / 2 };
     case 'right':
-      return { x: x + node.width, y: y + node.height / 2 };
+      return { x: node.x + node.width, y: node.y + node.height / 2 };
     default:
-      return { x: x + node.width / 2, y: y + node.height / 2 };
+      return { x: node.x + node.width / 2, y: node.y + node.height / 2 };
   }
 }
 
-function getControlOffset(side?: 'top' | 'right' | 'bottom' | 'left', dist = 60) {
+function getControlOffset(side?: CanvasSide, dist = 60) {
   switch (side) {
     case 'top':
       return { dx: 0, dy: -dist };
@@ -88,98 +97,300 @@ function getControlOffset(side?: 'top' | 'right' | 'bottom' | 'left', dist = 60)
   }
 }
 
+function parseCanvasJson(raw: string): { nodes: CanvasNode[]; edges: CanvasEdge[]; error: string | null } {
+  try {
+    const trimmed = (raw || '').trim();
+    const data = trimmed ? JSON.parse(trimmed) : {};
+    const rawNodes: CanvasNode[] = Array.isArray(data.nodes) ? data.nodes : [];
+    const edges: CanvasEdge[] = Array.isArray(data.edges) ? data.edges : [];
+    const nodes = rawNodes.map((n) => ({
+      ...n,
+      x: typeof n.x === 'number' ? n.x : 0,
+      y: typeof n.y === 'number' ? n.y : 0,
+      width: typeof n.width === 'number' && n.width > 0 ? n.width : 260,
+      height: typeof n.height === 'number' && n.height > 0 ? n.height : 120,
+    }));
+    return { nodes, edges, error: null };
+  } catch (e: any) {
+    return { nodes: [], edges: [], error: e?.message || 'Invalid JSON Canvas file' };
+  }
+}
+
 export function CanvasViewer({
   canvas,
   notes = [],
   imageMap,
   onOpenFilePath,
+  onSaveCanvas,
   isMobile = false,
   onBack,
 }: CanvasViewerProps) {
+  const initial = useMemo(() => parseCanvasJson(canvas.rawContent), [canvas.id]);
+  const [nodes, setNodes] = useState<CanvasNode[]>(initial.nodes);
+  const [edges, setEdges] = useState<CanvasEdge[]>(initial.edges);
+  const [parseError, setParseError] = useState<string | null>(initial.error);
+
   const [showRaw, setShowRaw] = useState(false);
+  const [rawDraft, setRawDraft] = useState(canvas.rawContent);
   const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 40, y: 40 });
-  const [dragging, setDragging] = useState<{ x: number; y: number; startPanX: number; startPanY: number } | null>(null);
+  const [pan, setPan] = useState({ x: 80, y: 80 });
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
+  const [showNotePicker, setShowNotePicker] = useState(false);
+
+  const [panDrag, setPanDrag] = useState<{ x: number; y: number; startPanX: number; startPanY: number } | null>(null);
+  const [nodeDrag, setNodeDrag] = useState<{
+    id: string;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+  const [nodeResize, setNodeResize] = useState<{
+    id: string;
+    startX: number;
+    startY: number;
+    origW: number;
+    origH: number;
+  } | null>(null);
+  const [connecting, setConnecting] = useState<{
+    fromNode: string;
+    fromSide: CanvasSide;
+    cursorX: number;
+    cursorY: number;
+  } | null>(null);
+
   const viewportRef = useRef<HTMLDivElement>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onSaveRef = useRef(onSaveCanvas);
+  onSaveRef.current = onSaveCanvas;
 
-  const parsed = useMemo(() => {
-    try {
-      const trimmed = (canvas.rawContent || '').trim();
-      const data = trimmed ? JSON.parse(trimmed) : {};
-      const rawNodes: CanvasNode[] = Array.isArray(data.nodes) ? data.nodes : [];
-      const edges: CanvasEdge[] = Array.isArray(data.edges) ? data.edges : [];
+  // Reset state when switching to a different canvas file
+  useEffect(() => {
+    const p = parseCanvasJson(canvas.rawContent);
+    setNodes(p.nodes);
+    setEdges(p.edges);
+    setParseError(p.error);
+    setRawDraft(canvas.rawContent);
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+    setEditingNodeId(null);
+    setShowRaw(false);
+  }, [canvas.id]);
 
-      const nodes = rawNodes.map((n) => ({
-        ...n,
-        x: typeof n.x === 'number' ? n.x : 0,
-        y: typeof n.y === 'number' ? n.y : 0,
-        width: typeof n.width === 'number' && n.width > 0 ? n.width : 260,
-        height: typeof n.height === 'number' && n.height > 0 ? n.height : 120,
-      }));
+  // Auto-save debounced whenever nodes or edges change
+  const persistCanvas = useCallback(
+    (nextNodes: CanvasNode[], nextEdges: CanvasEdge[]) => {
+      const json = JSON.stringify({ nodes: nextNodes, edges: nextEdges }, null, 2);
+      setRawDraft(json);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => {
+        onSaveRef.current?.(canvas.id, json);
+      }, 350);
+    },
+    [canvas.id]
+  );
 
-      let minX = 0;
-      let minY = 0;
-      let maxX = 0;
-      let maxY = 0;
-      if (nodes.length > 0) {
-        minX = Math.min(...nodes.map((n) => n.x));
-        minY = Math.min(...nodes.map((n) => n.y));
-        maxX = Math.max(...nodes.map((n) => n.x + n.width));
-        maxY = Math.max(...nodes.map((n) => n.y + n.height));
+  const updateGraph = useCallback(
+    (updater: (prevNodes: CanvasNode[], prevEdges: CanvasEdge[]) => { nodes: CanvasNode[]; edges: CanvasEdge[] }) => {
+      setNodes((prevN) => {
+        let nextResult = { nodes: prevN, edges };
+        setEdges((prevE) => {
+          nextResult = updater(prevN, prevE);
+          persistCanvas(nextResult.nodes, nextResult.edges);
+          return nextResult.edges;
+        });
+        return nextResult.nodes;
+      });
+    },
+    [edges, persistCanvas]
+  );
+
+  const fitToView = useCallback(
+    (targetNodes: CanvasNode[] = nodes) => {
+      const el = viewportRef.current;
+      if (!el || targetNodes.length === 0) {
+        setZoom(1);
+        setPan({ x: 80, y: 80 });
+        return;
       }
-
-      return {
-        nodes,
-        edges,
-        minX,
-        minY,
-        contentWidth: Math.max(1, maxX - minX),
-        contentHeight: Math.max(1, maxY - minY),
-        error: null as string | null,
-      };
-    } catch (e: any) {
-      return {
-        nodes: [] as CanvasNode[],
-        edges: [] as CanvasEdge[],
-        minX: 0,
-        minY: 0,
-        contentWidth: 1,
-        contentHeight: 1,
-        error: e?.message || 'Invalid JSON Canvas file',
-      };
-    }
-  }, [canvas.rawContent]);
-
-  const fitToView = useCallback(() => {
-    const el = viewportRef.current;
-    if (!el || parsed.nodes.length === 0) {
-      setZoom(1);
-      setPan({ x: 40, y: 40 });
-      return;
-    }
-    const pad = 48;
-    const vw = Math.max(200, el.clientWidth - pad * 2);
-    const vh = Math.max(200, el.clientHeight - pad * 2);
-    const scale = Math.min(1, Math.max(0.2, Math.min(vw / parsed.contentWidth, vh / parsed.contentHeight)));
-    const offsetX = (el.clientWidth - parsed.contentWidth * scale) / 2;
-    const offsetY = (el.clientHeight - parsed.contentHeight * scale) / 2;
-    setZoom(+scale.toFixed(2));
-    setPan({ x: Math.round(offsetX), y: Math.round(offsetY) });
-  }, [parsed.nodes.length, parsed.contentWidth, parsed.contentHeight]);
+      const minX = Math.min(...targetNodes.map((n) => n.x));
+      const minY = Math.min(...targetNodes.map((n) => n.y));
+      const maxX = Math.max(...targetNodes.map((n) => n.x + n.width));
+      const maxY = Math.max(...targetNodes.map((n) => n.y + n.height));
+      const cw = Math.max(1, maxX - minX);
+      const ch = Math.max(1, maxY - minY);
+      const pad = 64;
+      const vw = Math.max(200, el.clientWidth - pad * 2);
+      const vh = Math.max(200, el.clientHeight - pad * 2);
+      const scale = Math.min(1, Math.max(0.25, Math.min(vw / cw, vh / ch)));
+      const offsetX = (el.clientWidth - cw * scale) / 2 - minX * scale;
+      const offsetY = (el.clientHeight - ch * scale) / 2 - minY * scale;
+      setZoom(+scale.toFixed(2));
+      setPan({ x: Math.round(offsetX), y: Math.round(offsetY) });
+    },
+    [nodes]
+  );
 
   useEffect(() => {
-    const t = setTimeout(fitToView, 20);
+    const t = setTimeout(() => fitToView(initial.nodes), 30);
     return () => clearTimeout(t);
-  }, [canvas.id, fitToView]);
+  }, [canvas.id]);
 
-  const nodeMap = useMemo(() => new Map(parsed.nodes.map((n) => [n.id, n])), [parsed.nodes]);
-  const groupNodes = useMemo(() => parsed.nodes.filter((n) => n.type === 'group'), [parsed.nodes]);
-  const itemNodes = useMemo(() => parsed.nodes.filter((n) => n.type !== 'group'), [parsed.nodes]);
+  // Delete selected node or edge with Delete/Backspace key
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (editingNodeId || showRaw) return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selectedNodeId) {
+          e.preventDefault();
+          const delId = selectedNodeId;
+          setSelectedNodeId(null);
+          updateGraph((ns, es) => ({
+            nodes: ns.filter((n) => n.id !== delId),
+            edges: es.filter((ed) => ed.fromNode !== delId && ed.toNode !== delId),
+          }));
+        } else if (selectedEdgeId) {
+          e.preventDefault();
+          const delEdge = selectedEdgeId;
+          setSelectedEdgeId(null);
+          updateGraph((ns, es) => ({
+            nodes: ns,
+            edges: es.filter((ed) => ed.id !== delEdge),
+          }));
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedNodeId, selectedEdgeId, editingNodeId, showRaw, updateGraph]);
 
-  const getColor = (c?: string) => {
-    if (!c) return undefined;
-    return CANVAS_COLORS[c] || c;
+  const screenToCanvas = (clientX: number, clientY: number) => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
+    return {
+      x: Math.round((clientX - rect.left - pan.x) / zoom),
+      y: Math.round((clientY - rect.top - pan.y) / zoom),
+    };
   };
+
+  const getViewportCenter = () => {
+    const el = viewportRef.current;
+    if (!el) return { x: 100, y: 100 };
+    return {
+      x: Math.round((el.clientWidth / 2 - pan.x) / zoom),
+      y: Math.round((el.clientHeight / 2 - pan.y) / zoom),
+    };
+  };
+
+  const addTextCard = (at?: { x: number; y: number }) => {
+    const pos = at || getViewportCenter();
+    const id = generateId().slice(0, 16);
+    const newNode: CanvasNode = {
+      id,
+      type: 'text',
+      x: pos.x - 130,
+      y: pos.y - 60,
+      width: 260,
+      height: 120,
+      text: '',
+    };
+    updateGraph((ns, es) => ({ nodes: [...ns, newNode], edges: es }));
+    setSelectedNodeId(id);
+    setEditingNodeId(id);
+  };
+
+  const addGroupCard = () => {
+    const pos = getViewportCenter();
+    const id = generateId().slice(0, 16);
+    const newGroup: CanvasNode = {
+      id,
+      type: 'group',
+      x: pos.x - 220,
+      y: pos.y - 160,
+      width: 440,
+      height: 320,
+      label: 'New Group',
+    };
+    updateGraph((ns, es) => ({ nodes: [newGroup, ...ns], edges: es }));
+    setSelectedNodeId(id);
+  };
+
+  const addFileCard = (filePath: string) => {
+    const pos = getViewportCenter();
+    const id = generateId().slice(0, 16);
+    const newNode: CanvasNode = {
+      id,
+      type: 'file',
+      x: pos.x - 140,
+      y: pos.y - 80,
+      width: 280,
+      height: 160,
+      file: filePath,
+    };
+    updateGraph((ns, es) => ({ nodes: [...ns, newNode], edges: es }));
+    setSelectedNodeId(id);
+    setShowNotePicker(false);
+  };
+
+  const addLinkCard = () => {
+    const url = window.prompt('Enter URL (e.g. https://example.com):');
+    if (!url || !url.trim()) return;
+    const pos = getViewportCenter();
+    const id = generateId().slice(0, 16);
+    const newNode: CanvasNode = {
+      id,
+      type: 'link',
+      x: pos.x - 140,
+      y: pos.y - 50,
+      width: 280,
+      height: 90,
+      url: url.trim(),
+    };
+    updateGraph((ns, es) => ({ nodes: [...ns, newNode], edges: es }));
+    setSelectedNodeId(id);
+  };
+
+  const updateNode = (id: string, patch: Partial<CanvasNode>) => {
+    updateGraph((ns, es) => ({
+      nodes: ns.map((n) => (n.id === id ? { ...n, ...patch } : n)),
+      edges: es,
+    }));
+  };
+
+  const deleteNodeById = (id: string) => {
+    setSelectedNodeId(null);
+    setEditingNodeId(null);
+    updateGraph((ns, es) => ({
+      nodes: ns.filter((n) => n.id !== id),
+      edges: es.filter((ed) => ed.fromNode !== id && ed.toNode !== id),
+    }));
+  };
+
+  const completeConnection = (toNode: string, toSide: CanvasSide) => {
+    if (!connecting || connecting.fromNode === toNode) {
+      setConnecting(null);
+      return;
+    }
+    const newEdge: CanvasEdge = {
+      id: generateId().slice(0, 16),
+      fromNode: connecting.fromNode,
+      fromSide: connecting.fromSide,
+      toNode,
+      toSide,
+    };
+    updateGraph((ns, es) => ({ nodes: ns, edges: [...es, newEdge] }));
+    setConnecting(null);
+  };
+
+  const nodeMap = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+  const groupNodes = useMemo(() => nodes.filter((n) => n.type === 'group'), [nodes]);
+  const itemNodes = useMemo(() => nodes.filter((n) => n.type !== 'group'), [nodes]);
+
+  const getColor = (c?: string) => (c ? CANVAS_COLORS[c] || c : undefined);
 
   const resolveImage = (filePath: string) => {
     if (!imageMap) return undefined;
@@ -197,8 +408,27 @@ export function CanvasViewer({
     return { title: match.title, snippet: plain.slice(0, 220) };
   };
 
+  const handleToggleRaw = () => {
+    if (showRaw) {
+      const p = parseCanvasJson(rawDraft);
+      if (p.error) {
+        alert(`Invalid JSON: ${p.error}`);
+        return;
+      }
+      setNodes(p.nodes);
+      setEdges(p.edges);
+      setParseError(null);
+      persistCanvas(p.nodes, p.edges);
+      setShowRaw(false);
+    } else {
+      setRawDraft(JSON.stringify({ nodes, edges }, null, 2));
+      setShowRaw(true);
+    }
+  };
+
   return (
     <div className="h-full flex flex-col border border-slate-300 dark:border-slate-700 rounded-xl shadow-md overflow-hidden bg-white dark:bg-[#07080a]">
+      {/* Header Bar */}
       <div className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           {isMobile && onBack && (
@@ -210,8 +440,9 @@ export function CanvasViewer({
           <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
             {canvas.name} <span className="opacity-40 mx-0.5">&bull;</span> Canvas
           </span>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400">
-            &bull; {parsed.nodes.length} {parsed.nodes.length === 1 ? 'node' : 'nodes'}
+          <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">
+            &bull; {nodes.length} {nodes.length === 1 ? 'card' : 'cards'}, {edges.length}{' '}
+            {edges.length === 1 ? 'arrow' : 'arrows'}
           </span>
         </div>
 
@@ -219,7 +450,7 @@ export function CanvasViewer({
           {!showRaw && (
             <>
               <button
-                onClick={() => setZoom((z) => Math.max(0.2, +(z - 0.15).toFixed(2)))}
+                onClick={() => setZoom((z) => Math.max(0.25, +(z - 0.15).toFixed(2)))}
                 className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"
                 title="Zoom Out"
               >
@@ -236,7 +467,7 @@ export function CanvasViewer({
                 <ZoomIn size={13} />
               </button>
               <button
-                onClick={fitToView}
+                onClick={() => fitToView()}
                 className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 mr-1"
                 title="Fit Canvas to View"
               >
@@ -245,33 +476,28 @@ export function CanvasViewer({
             </>
           )}
           <button
-            onClick={() => setShowRaw(!showRaw)}
+            onClick={handleToggleRaw}
             className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 hover:opacity-90 text-[11px] font-medium text-slate-800 dark:text-slate-100 flex items-center gap-1"
           >
             <FileCode2 size={12} />
-            {showRaw ? 'Canvas View' : 'JSON'}
+            {showRaw ? 'Apply & View' : 'JSON'}
           </button>
         </div>
       </div>
 
       {showRaw ? (
-        <pre className="flex-1 overflow-auto p-5 font-mono text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap">
-          {canvas.rawContent || '{}'}
-        </pre>
-      ) : parsed.error ? (
+        <textarea
+          value={rawDraft}
+          onChange={(e) => setRawDraft(e.target.value)}
+          spellCheck={false}
+          className="flex-1 w-full p-5 font-mono text-xs bg-slate-50 dark:bg-[#07080a] text-slate-800 dark:text-slate-200 focus:outline-none resize-none"
+        />
+      ) : parseError ? (
         <div className="flex-1 flex flex-col items-center justify-center text-xs text-red-400 gap-2 p-6 text-center">
-          <span>Could not parse Canvas file: {parsed.error}</span>
-          <button
-            onClick={() => setShowRaw(true)}
-            className="px-2.5 py-1 rounded bg-slate-800 text-slate-200 text-xs"
-          >
-            Inspect Raw JSON
+          <span>Could not parse Canvas file: {parseError}</span>
+          <button onClick={() => setShowRaw(true)} className="px-2.5 py-1 rounded bg-slate-800 text-slate-200 text-xs">
+            Edit Raw JSON
           </button>
-        </div>
-      ) : parsed.nodes.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 text-xs gap-1">
-          <LayoutDashboard size={28} className="opacity-30 mb-1" />
-          <span>This Obsidian Canvas is empty.</span>
         </div>
       ) : (
         <div
@@ -284,21 +510,67 @@ export function CanvasViewer({
           onWheel={(e) => {
             e.preventDefault();
             const delta = e.deltaY < 0 ? 0.1 : -0.1;
-            setZoom((z) => Math.min(2.5, Math.max(0.2, +(z + delta).toFixed(2))));
+            setZoom((z) => Math.min(2.5, Math.max(0.25, +(z + delta).toFixed(2))));
+          }}
+          onDoubleClick={(e) => {
+            if ((e.target as HTMLElement).closest('[data-canvas-interactive]')) return;
+            addTextCard(screenToCanvas(e.clientX, e.clientY));
           }}
           onMouseDown={(e) => {
             if ((e.target as HTMLElement).closest('[data-canvas-interactive]')) return;
-            setDragging({ x: e.clientX, y: e.clientY, startPanX: pan.x, startPanY: pan.y });
+            setSelectedNodeId(null);
+            setSelectedEdgeId(null);
+            setEditingNodeId(null);
+            setShowNotePicker(false);
+            setPanDrag({ x: e.clientX, y: e.clientY, startPanX: pan.x, startPanY: pan.y });
           }}
           onMouseMove={(e) => {
-            if (!dragging) return;
-            setPan({
-              x: dragging.startPanX + (e.clientX - dragging.x),
-              y: dragging.startPanY + (e.clientY - dragging.y),
-            });
+            if (connecting) {
+              const pt = screenToCanvas(e.clientX, e.clientY);
+              setConnecting((c) => (c ? { ...c, cursorX: pt.x, cursorY: pt.y } : null));
+              return;
+            }
+            if (nodeResize) {
+              const dx = (e.clientX - nodeResize.startX) / zoom;
+              const dy = (e.clientY - nodeResize.startY) / zoom;
+              const w = Math.max(140, Math.round(nodeResize.origW + dx));
+              const h = Math.max(64, Math.round(nodeResize.origH + dy));
+              setNodes((prev) => prev.map((n) => (n.id === nodeResize.id ? { ...n, width: w, height: h } : n)));
+              return;
+            }
+            if (nodeDrag) {
+              const dx = (e.clientX - nodeDrag.startX) / zoom;
+              const dy = (e.clientY - nodeDrag.startY) / zoom;
+              const x = Math.round(nodeDrag.origX + dx);
+              const y = Math.round(nodeDrag.origY + dy);
+              setNodes((prev) => prev.map((n) => (n.id === nodeDrag.id ? { ...n, x, y } : n)));
+              return;
+            }
+            if (panDrag) {
+              setPan({
+                x: panDrag.startPanX + (e.clientX - panDrag.x),
+                y: panDrag.startPanY + (e.clientY - panDrag.y),
+              });
+            }
           }}
-          onMouseUp={() => setDragging(null)}
-          onMouseLeave={() => setDragging(null)}
+          onMouseUp={() => {
+            if (nodeDrag || nodeResize) {
+              persistCanvas(nodes, edges);
+            }
+            setPanDrag(null);
+            setNodeDrag(null);
+            setNodeResize(null);
+            setConnecting(null);
+          }}
+          onMouseLeave={() => {
+            if (nodeDrag || nodeResize) {
+              persistCanvas(nodes, edges);
+            }
+            setPanDrag(null);
+            setNodeDrag(null);
+            setNodeResize(null);
+            setConnecting(null);
+          }}
         >
           <div
             style={{
@@ -308,81 +580,163 @@ export function CanvasViewer({
               inset: 0,
             }}
           >
-            {/* 1. Group nodes (always behind everything) */}
+            {/* 1. Group nodes (behind cards) */}
             {groupNodes.map((node) => {
               const borderColor = getColor(node.color);
+              const isSel = selectedNodeId === node.id;
               return (
                 <div
                   key={node.id}
+                  data-canvas-interactive="true"
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    setSelectedNodeId(node.id);
+                    setSelectedEdgeId(null);
+                    setNodeDrag({ id: node.id, startX: e.clientX, startY: e.clientY, origX: node.x, origY: node.y });
+                  }}
                   style={{
                     position: 'absolute',
-                    left: node.x - parsed.minX,
-                    top: node.y - parsed.minY,
+                    left: node.x,
+                    top: node.y,
                     width: node.width,
                     height: node.height,
-                    borderColor: borderColor || '#334155',
-                    backgroundColor: borderColor ? `${borderColor}12` : 'rgba(148,163,184,0.05)',
+                    borderColor: isSel ? '#38bdf8' : borderColor || '#334155',
+                    backgroundColor: borderColor ? `${borderColor}14` : 'rgba(148,163,184,0.06)',
                   }}
-                  className="rounded-xl border-2 border-dashed p-2.5 pointer-events-none"
+                  className="rounded-xl border-2 border-dashed p-2.5 cursor-move"
                 >
-                  {node.label && (
-                    <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                      {node.label}
-                    </span>
+                  {isSel && (
+                    <div
+                      onMouseDown={(e) => e.stopPropagation()}
+                      className="absolute -top-9 left-0 flex items-center gap-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 shadow-xl z-30"
+                    >
+                      {COLOR_KEYS.map((ck) => (
+                        <button
+                          key={ck || 'default'}
+                          type="button"
+                          onClick={() => updateNode(node.id, { color: ck || undefined })}
+                          className="w-3.5 h-3.5 rounded-full border border-slate-500 hover:scale-110 transition-transform"
+                          style={{ backgroundColor: ck ? CANVAS_COLORS[ck] : '#334155' }}
+                        />
+                      ))}
+                      <div className="w-px h-3.5 bg-slate-700 mx-0.5" />
+                      <button
+                        type="button"
+                        onClick={() => deleteNodeById(node.id)}
+                        className="p-0.5 text-red-400 hover:text-red-300"
+                        title="Delete Group"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
                   )}
+
+                  <input
+                    type="text"
+                    value={node.label || ''}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onChange={(e) => updateNode(node.id, { label: e.target.value })}
+                    placeholder="Group Label"
+                    className="bg-transparent text-xs font-semibold text-slate-400 uppercase tracking-wider focus:outline-none focus:text-white w-full"
+                  />
+
+                  {/* Resize handle */}
+                  <div
+                    onMouseDown={(e) => {
+                      e.stopPropagation();
+                      setNodeResize({
+                        id: node.id,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        origW: node.width,
+                        origH: node.height,
+                      });
+                    }}
+                    className="absolute bottom-0 right-0 w-4 h-4 cursor-nwse-resize"
+                  />
                 </div>
               );
             })}
 
-            {/* 2. Smooth Curved Edges SVG */}
+            {/* 2. Curved Edges SVG + Live Dragging Edge */}
             <svg className="overflow-visible absolute inset-0 pointer-events-none" width="1" height="1">
               <defs>
                 <marker id="canvas-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
                   <path d="M0,1 L7,4 L0,7 Z" fill="#64748b" />
                 </marker>
+                <marker id="canvas-arrow-selected" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                  <path d="M0,1 L7,4 L0,7 Z" fill="#38bdf8" />
+                </marker>
               </defs>
-              {parsed.edges.map((edge) => {
+              {edges.map((edge) => {
                 const from = nodeMap.get(edge.fromNode);
                 const to = nodeMap.get(edge.toNode);
                 if (!from || !to) return null;
-                const p1 = getAnchorPoint(from, edge.fromSide, parsed.minX, parsed.minY);
-                const p2 = getAnchorPoint(to, edge.toSide, parsed.minX, parsed.minY);
-                const dist = Math.min(100, Math.max(40, Math.hypot(p2.x - p1.x, p2.y - p1.y) * 0.35));
+                const p1 = getAnchorPoint(from, edge.fromSide);
+                const p2 = getAnchorPoint(to, edge.toSide);
+                const dist = Math.min(110, Math.max(40, Math.hypot(p2.x - p1.x, p2.y - p1.y) * 0.35));
                 const c1 = getControlOffset(edge.fromSide, dist);
                 const c2 = getControlOffset(edge.toSide, dist);
                 const pathD = `M ${p1.x} ${p1.y} C ${p1.x + c1.dx} ${p1.y + c1.dy}, ${p2.x + c2.dx} ${p2.y + c2.dy}, ${p2.x} ${p2.y}`;
-                const strokeColor = getColor(edge.color) || '#64748b';
+                const isSel = selectedEdgeId === edge.id;
+                const strokeColor = isSel ? '#38bdf8' : getColor(edge.color) || '#64748b';
+                const midX = (p1.x + p2.x) / 2;
+                const midY = (p1.y + p2.y) / 2;
                 return (
-                  <g key={edge.id}>
+                  <g key={edge.id} className="pointer-events-auto cursor-pointer" data-canvas-interactive="true">
+                    {/* Invisible wider hit-area for easy clicking */}
+                    <path
+                      d={pathD}
+                      fill="none"
+                      stroke="transparent"
+                      strokeWidth="14"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedNodeId(null);
+                        setSelectedEdgeId(edge.id);
+                      }}
+                    />
                     <path
                       d={pathD}
                       fill="none"
                       stroke={strokeColor}
-                      strokeWidth="2"
-                      markerEnd="url(#canvas-arrow)"
+                      strokeWidth={isSel ? 3 : 2}
+                      markerEnd={isSel ? 'url(#canvas-arrow-selected)' : 'url(#canvas-arrow)'}
                     />
                     {edge.label && (
-                      <text
-                        x={(p1.x + p2.x) / 2}
-                        y={(p1.y + p2.y) / 2 - 6}
-                        fill="#cbd5e1"
-                        fontSize="11"
-                        textAnchor="middle"
-                      >
+                      <text x={midX} y={midY - 8} fill="#e2e8f0" fontSize="11" textAnchor="middle">
                         {edge.label}
                       </text>
                     )}
                   </g>
                 );
               })}
+
+              {/* Live preview arrow while dragging from a port */}
+              {connecting && (() => {
+                const fromNode = nodeMap.get(connecting.fromNode);
+                if (!fromNode) return null;
+                const p1 = getAnchorPoint(fromNode, connecting.fromSide);
+                const c1 = getControlOffset(connecting.fromSide, 60);
+                const pathD = `M ${p1.x} ${p1.y} Q ${p1.x + c1.dx} ${p1.y + c1.dy}, ${connecting.cursorX} ${connecting.cursorY}`;
+                return (
+                  <path
+                    d={pathD}
+                    fill="none"
+                    stroke="#38bdf8"
+                    strokeWidth="2"
+                    strokeDasharray="5 4"
+                    markerEnd="url(#canvas-arrow-selected)"
+                  />
+                );
+              })()}
             </svg>
 
             {/* 3. Foreground item nodes */}
             {itemNodes.map((node) => {
               const borderColor = getColor(node.color);
-              const left = node.x - parsed.minX;
-              const top = node.y - parsed.minY;
-
+              const isSel = selectedNodeId === node.id;
+              const isEditing = editingNodeId === node.id;
               const isImageFile = node.type === 'file' && node.file && IMAGE_EXT_RE.test(node.file);
               const imageUrl = isImageFile && node.file ? resolveImage(node.file) : undefined;
               const notePreview = node.type === 'file' && node.file && !isImageFile ? getNotePreview(node.file) : null;
@@ -391,60 +745,291 @@ export function CanvasViewer({
                 <div
                   key={node.id}
                   data-canvas-interactive="true"
+                  onMouseDown={(e) => {
+                    if (isEditing) return;
+                    e.stopPropagation();
+                    setSelectedNodeId(node.id);
+                    setSelectedEdgeId(null);
+                    setNodeDrag({ id: node.id, startX: e.clientX, startY: e.clientY, origX: node.x, origY: node.y });
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    if (node.type === 'text') setEditingNodeId(node.id);
+                  }}
                   style={{
                     position: 'absolute',
-                    left,
-                    top,
+                    left: node.x,
+                    top: node.y,
                     width: node.width,
                     height: node.height,
-                    borderColor: borderColor || undefined,
+                    borderColor: isSel ? '#38bdf8' : borderColor || undefined,
                   }}
-                  className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg overflow-hidden flex flex-col text-xs text-slate-800 dark:text-slate-100"
+                  className={`rounded-xl border-2 bg-white dark:bg-slate-900 shadow-lg flex flex-col text-xs text-slate-800 dark:text-slate-100 group ${
+                    !isSel && !borderColor ? 'border-slate-300 dark:border-slate-700' : ''
+                  } ${isEditing ? 'cursor-text' : 'cursor-move'}`}
                 >
-                  {isImageFile && imageUrl ? (
-                    <button
-                      onClick={() => onOpenFilePath?.(node.file!)}
-                      className="w-full h-full flex flex-col bg-black/20 hover:opacity-95 transition-opacity"
-                      title={`Open ${node.file}`}
+                  {/* Floating Card Action Toolbar when selected */}
+                  {isSel && (
+                    <div
+                      onMouseDown={(e) => e.stopPropagation()}
+                      className="absolute -top-9 left-0 flex items-center gap-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 shadow-xl z-30"
                     >
-                      <img src={imageUrl} alt={node.file} className="w-full h-full object-contain" />
-                    </button>
-                  ) : node.type === 'file' && node.file ? (
-                    <div className="p-3 flex flex-col gap-1.5 h-full overflow-auto">
+                      {COLOR_KEYS.map((ck) => (
+                        <button
+                          key={ck || 'default'}
+                          type="button"
+                          onClick={() => updateNode(node.id, { color: ck || undefined })}
+                          className="w-3.5 h-3.5 rounded-full border border-slate-500 hover:scale-110 transition-transform"
+                          style={{ backgroundColor: ck ? CANVAS_COLORS[ck] : '#334155' }}
+                          title={ck ? `Color ${ck}` : 'Default'}
+                        />
+                      ))}
+                      <div className="w-px h-3.5 bg-slate-700 mx-0.5" />
                       <button
-                        onClick={() => onOpenFilePath?.(node.file!)}
-                        className="flex items-center gap-1.5 font-semibold text-sky-500 hover:underline text-left shrink-0"
+                        type="button"
+                        onClick={() => deleteNodeById(node.id)}
+                        className="p-0.5 text-red-400 hover:text-red-300"
+                        title="Delete Card"
                       >
-                        <FileText size={13} className="shrink-0" />
-                        <span className="truncate">{notePreview?.title || node.file}</span>
+                        <Trash2 size={12} />
                       </button>
-                      {notePreview?.snippet && (
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-6">
-                          {notePreview.snippet}
-                        </p>
-                      )}
-                    </div>
-                  ) : node.type === 'link' && node.url ? (
-                    <div className="p-3 h-full overflow-auto">
-                      <a
-                        href={node.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1.5 text-sky-500 hover:underline break-all"
-                      >
-                        <LinkIcon size={13} className="shrink-0" />
-                        <span>{node.url}</span>
-                      </a>
-                    </div>
-                  ) : (
-                    <div className="p-3 h-full overflow-auto whitespace-pre-wrap leading-relaxed">
-                      {node.text || ''}
                     </div>
                   )}
+
+                  {/* 4 Connection Ports (drag from any port to another card's port to draw an arrow) */}
+                  {SIDES.map((side) => {
+                    const posClass =
+                      side === 'top'
+                        ? '-top-2 left-1/2 -translate-x-1/2'
+                        : side === 'bottom'
+                        ? '-bottom-2 left-1/2 -translate-x-1/2'
+                        : side === 'left'
+                        ? '-left-2 top-1/2 -translate-y-1/2'
+                        : '-right-2 top-1/2 -translate-y-1/2';
+                    return (
+                      <div
+                        key={side}
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          const pt = screenToCanvas(e.clientX, e.clientY);
+                          setConnecting({ fromNode: node.id, fromSide: side, cursorX: pt.x, cursorY: pt.y });
+                        }}
+                        onMouseUp={(e) => {
+                          if (connecting) {
+                            e.stopPropagation();
+                            completeConnection(node.id, side);
+                          }
+                        }}
+                        title="Drag to connect arrow"
+                        className={`absolute ${posClass} w-3.5 h-3.5 rounded-full bg-sky-400 border-2 border-slate-950 cursor-crosshair z-20 transition-opacity ${
+                          connecting || isSel ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                        } hover:scale-125`}
+                      />
+                    );
+                  })}
+
+                  {/* Card Body */}
+                  <div className="flex-1 overflow-hidden rounded-lg flex flex-col">
+                    {isImageFile && imageUrl ? (
+                      <button
+                        type="button"
+                        onDoubleClick={() => onOpenFilePath?.(node.file!)}
+                        className="w-full h-full flex flex-col bg-black/20"
+                        title="Double-click to preview image"
+                      >
+                        <img src={imageUrl} alt={node.file} draggable={false} className="w-full h-full object-contain" />
+                      </button>
+                    ) : node.type === 'file' && node.file ? (
+                      <div className="p-3 flex flex-col gap-1.5 h-full overflow-auto">
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={() => onOpenFilePath?.(node.file!)}
+                          className="flex items-center gap-1.5 font-semibold text-sky-400 hover:underline text-left shrink-0"
+                        >
+                          <FileText size={13} className="shrink-0" />
+                          <span className="truncate">{notePreview?.title || node.file}</span>
+                        </button>
+                        {notePreview?.snippet && (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-6">
+                            {notePreview.snippet}
+                          </p>
+                        )}
+                      </div>
+                    ) : node.type === 'link' && node.url ? (
+                      <div className="p-3 h-full overflow-auto">
+                        <a
+                          href={node.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onMouseDown={(e) => e.stopPropagation()}
+                          className="flex items-center gap-1.5 text-sky-400 hover:underline break-all"
+                        >
+                          <LinkIcon size={13} className="shrink-0" />
+                          <span>{node.url}</span>
+                        </a>
+                      </div>
+                    ) : isEditing ? (
+                      <textarea
+                        value={node.text || ''}
+                        onChange={(e) => updateNode(node.id, { text: e.target.value })}
+                        onBlur={() => setEditingNodeId(null)}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        autoFocus
+                        placeholder="Type card text..."
+                        className="w-full h-full p-3 bg-transparent text-xs text-slate-900 dark:text-slate-100 focus:outline-none resize-none leading-relaxed"
+                      />
+                    ) : (
+                      <div className="p-3 h-full overflow-auto whitespace-pre-wrap leading-relaxed">
+                        {node.text ? (
+                          node.text
+                        ) : (
+                          <span className="text-slate-500 italic">Double-click to edit...</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Bottom-right resize handle */}
+                  <div
+                    onMouseDown={(e) => {
+                      e.stopPropagation();
+                      setNodeResize({
+                        id: node.id,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        origW: node.width,
+                        origH: node.height,
+                      });
+                    }}
+                    title="Drag to resize"
+                    className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 cursor-nwse-resize opacity-0 group-hover:opacity-80 flex items-end justify-end"
+                  >
+                    <svg width="8" height="8" viewBox="0 0 10 10">
+                      <path d="M9 1L1 9M9 5L5 9" stroke="#94a3b8" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                  </div>
                 </div>
               );
             })}
           </div>
+
+          {/* Floating Edge Toolbar when an arrow is selected */}
+          {selectedEdgeId && (() => {
+            const edge = edges.find((ed) => ed.id === selectedEdgeId);
+            if (!edge) return null;
+            return (
+              <div
+                data-canvas-interactive="true"
+                className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 shadow-2xl text-xs"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    const label = window.prompt('Arrow label:', edge.label || '');
+                    if (label !== null) {
+                      updateGraph((ns, es) => ({
+                        nodes: ns,
+                        edges: es.map((ed) => (ed.id === edge.id ? { ...ed, label: label.trim() || undefined } : ed)),
+                      }));
+                    }
+                  }}
+                  className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1"
+                >
+                  <Tag size={11} />
+                  {edge.label ? 'Edit Label' : 'Add Label'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedEdgeId(null);
+                    updateGraph((ns, es) => ({
+                      nodes: ns,
+                      edges: es.filter((ed) => ed.id !== edge.id),
+                    }));
+                  }}
+                  className="px-2 py-0.5 rounded bg-red-500/20 hover:bg-red-500/30 text-red-400 flex items-center gap-1"
+                >
+                  <Trash2 size={11} />
+                  Delete Arrow
+                </button>
+              </div>
+            );
+          })()}
+
+          {/* Bottom Floating Obsidian-Style Canvas Dock */}
+          <div
+            data-canvas-interactive="true"
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 bg-white/95 dark:bg-slate-900/95 border border-slate-300 dark:border-slate-700 rounded-xl p-1 shadow-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => addTextCard()}
+              className="px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-1.5 transition-colors"
+              title="Add Text Card (or double-click canvas)"
+            >
+              <Type size={13} className="text-sky-400" />
+              Card
+            </button>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowNotePicker((v) => !v)}
+                className="px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-1.5 transition-colors"
+                title="Add Note from Vault"
+              >
+                <FileText size={13} className="text-violet-400" />
+                Note
+              </button>
+              {showNotePicker && (
+                <div className="absolute bottom-full left-0 mb-2 w-56 max-h-56 overflow-y-auto bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl shadow-2xl p-1 flex flex-col gap-0.5">
+                  <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Add Vault Note
+                  </div>
+                  {notes
+                    .filter((n) => !n.isTrashed)
+                    .map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => addFileCard(n.filePath)}
+                        className="text-left px-2 py-1.5 rounded-lg text-xs hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 truncate"
+                      >
+                        {n.title}
+                      </button>
+                    ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={addGroupCard}
+              className="px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-1.5 transition-colors"
+              title="Add Group Container"
+            >
+              <SquareDashed size={13} className="text-amber-400" />
+              Group
+            </button>
+
+            <button
+              type="button"
+              onClick={addLinkCard}
+              className="px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-1.5 transition-colors"
+              title="Add Web Link Card"
+            >
+              <LinkIcon size={13} className="text-emerald-400" />
+              Link
+            </button>
+          </div>
+
+          {nodes.length === 0 && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-slate-500 dark:text-slate-400 text-xs gap-1.5">
+              <LayoutDashboard size={28} className="opacity-25" />
+              <span>Double-click anywhere or use the dock below to add cards &amp; connect arrows</span>
+            </div>
+          )}
         </div>
       )}
     </div>
