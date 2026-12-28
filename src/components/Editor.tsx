@@ -59,6 +59,7 @@ import {
   MoreHorizontal,
   ALargeSmall,
   Printer,
+  Paperclip,
 } from 'lucide-react';
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { Note } from '../types';
@@ -214,18 +215,24 @@ export function Editor({
   }, [notes, note.id, note.title]);
   const contentRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
 
   const noteRef = useRef(note);
   const notesRef = useRef(notes);
   const onChangeRef = useRef(onChange);
+  const onSaveImageRef = useRef(onSaveImage);
+  const onSaveAttachmentRef = useRef(onSaveAttachment);
+  const handleDroppedFilesRef = useRef<(files: FileList | File[]) => Promise<void>>(async () => {});
   const lastSyncedHtmlRef = useRef(note.content);
 
   useEffect(() => {
     noteRef.current = note;
     notesRef.current = notes;
     onChangeRef.current = onChange;
-  }, [note, notes, onChange]);
+    onSaveImageRef.current = onSaveImage;
+    onSaveAttachmentRef.current = onSaveAttachment;
+  }, [note, notes, onChange, onSaveImage, onSaveAttachment]);
 
   useEffect(() => {
     setIsRawMode(false);
@@ -273,9 +280,9 @@ export function Editor({
     let imgSrc = dataUrl;
     let embedName: string | undefined;
 
-    if (onSaveImage) {
+    if (onSaveImageRef.current) {
       try {
-        const saved = await onSaveImage(file);
+        const saved = await onSaveImageRef.current(file);
         if (saved) {
           imgSrc = saved.src;
           embedName = saved.embedName;
@@ -298,19 +305,19 @@ export function Editor({
   };
 
   const handleDroppedFiles = async (files: FileList | File[]) => {
+    if (!editor) return;
     const fileArr = Array.from(files);
     for (const file of fileArr) {
       if (file.type.startsWith('image/')) {
         await handleImageUpload(file);
       } else if (/\.(pdf|stl|3dm)$/i.test(file.name)) {
-        if (!editor) continue;
         let fileName = file.name;
         let fileUrl = URL.createObjectURL(file);
         let ext = (file.name.split('.').pop() || '').toLowerCase();
 
-        if (onSaveAttachment) {
+        if (onSaveAttachmentRef.current) {
           try {
-            const saved = await onSaveAttachment(file);
+            const saved = await onSaveAttachmentRef.current(file);
             if (saved) {
               fileName = saved.fileName;
               fileUrl = saved.blobUrl;
@@ -324,14 +331,19 @@ export function Editor({
         editor
           .chain()
           .focus()
-          .insertContent({
-            type: 'attachmentEmbed',
-            attrs: { fileName, fileUrl, ext },
-          })
+          .insertContent([
+            {
+              type: 'attachmentEmbed',
+              attrs: { fileName, fileUrl, ext },
+            },
+            { type: 'paragraph' },
+          ])
           .run();
       }
     }
   };
+
+  handleDroppedFilesRef.current = handleDroppedFiles;
 
   const runOCR = async () => {
     if (!pendingOCR || !editor) return;
@@ -539,9 +551,10 @@ export function Editor({
           );
           if (hasSupported) {
             event.preventDefault();
+            event.stopPropagation();
             setIsDraggingImage(false);
             dragDepthRef.current = 0;
-            handleDroppedFiles(files);
+            handleDroppedFilesRef.current(files);
             return true;
           }
         }
@@ -1000,6 +1013,25 @@ export function Editor({
                 </button>
               </Tooltip>
 
+              <input
+                type="file"
+                accept=".pdf,.stl,.3dm"
+                multiple
+                className="hidden"
+                ref={attachmentInputRef}
+                onChange={(e) => {
+                  if (e.target.files && e.target.files.length > 0) {
+                    handleDroppedFilesRef.current(e.target.files);
+                  }
+                  e.target.value = '';
+                }}
+              />
+              <Tooltip content="Attach PDF, STL, or 3DM">
+                <button onClick={() => attachmentInputRef.current?.click()} className={toolBtnClass(false)}>
+                  <Paperclip size={15} />
+                </button>
+              </Tooltip>
+
               <Tooltip content="Correct Grammar (Select text first)">
                 <button onClick={handleCorrectText} disabled={isCorrectingText} className={toolBtnClass(false)}>
                   {isCorrectingText ? <Loader2 size={15} className="animate-spin" /> : <Wand2 size={15} />}
@@ -1421,7 +1453,7 @@ export function Editor({
               e.preventDefault();
               dragDepthRef.current = 0;
               setIsDraggingImage(false);
-              handleDroppedFiles(files);
+              handleDroppedFilesRef.current(files);
             }
           }}
           onMouseMove={(e) => {
