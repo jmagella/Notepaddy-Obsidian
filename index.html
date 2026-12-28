@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#08090c" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <title>Notepaddy — Obsidian Vault Edition</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      window.addEventListener('error', function (e) {
+        var r = document.getElementById('root');
+        if (r && !r.innerHTML.trim()) {
+          r.innerHTML =
+            '<div style="padding:32px;font-family:system-ui,sans-serif;max-width:680px;margin:40px auto">' +
+            '<h2 style="color:#dc2626">Startup Error</h2>' +
+            '<pre style="background:#f1f5f9;padding:16px;border-radius:8px;overflow:auto;font-size:12px">' +
+            (e.message || 'Unknown error') +
+            '</pre></div>';
+        }
+      });
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
