@@ -262,7 +262,8 @@ export async function readVaultTextFile(
 
 export async function saveImageToVault(
   rootHandle: FileSystemDirectoryHandle,
-  file: File
+  file: File,
+  attachmentFolder = ''
 ): Promise<{ embedName: string; blobUrl: string }> {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -271,45 +272,58 @@ export async function saveImageToVault(
   const extMatch = file.name?.match(/\.([a-zA-Z0-9]+)$/);
   const ext = extMatch ? extMatch[1].toLowerCase() : file.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
   const fileName = `Pasted image ${stamp}.${ext}`;
+  const cleanFolder = attachmentFolder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').trim();
+  const targetPath = cleanFolder ? `${cleanFolder}/${fileName}` : fileName;
 
-  const fileHandle = await rootHandle.getFileHandle(fileName, { create: true });
+  const { dir, fileName: baseFileName } = await resolveDirectoryForPath(rootHandle, targetPath, true);
+  const fileHandle = await dir.getFileHandle(baseFileName, { create: true });
   const writable = await fileHandle.createWritable();
   await writable.write(file);
   await writable.close();
 
   const blobUrl = registerBlobUrl(file);
-  return { embedName: fileName, blobUrl };
+  return { embedName: targetPath, blobUrl };
 }
 
 export async function saveAttachmentToVault(
   rootHandle: FileSystemDirectoryHandle,
-  file: File
+  file: File,
+  attachmentFolder = ''
 ): Promise<{ fileName: string; blobUrl: string; ext: string }> {
   const rawSafe = (file.name || 'attachment').replace(/[<>:"/\\|?*\x00-\x1F]/g, '-').trim();
   const dotIdx = rawSafe.lastIndexOf('.');
   const baseName = dotIdx > 0 ? rawSafe.slice(0, dotIdx) : rawSafe;
   const ext = dotIdx > 0 ? rawSafe.slice(dotIdx + 1).toLowerCase() : '';
+  const cleanFolder = attachmentFolder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').trim();
 
-  // Avoid overwriting an existing file with the same name in the vault
+  let targetDir = rootHandle;
+  if (cleanFolder) {
+    for (const part of cleanFolder.split('/').filter(Boolean)) {
+      targetDir = await targetDir.getDirectoryHandle(part, { create: true });
+    }
+  }
+
+  // Avoid overwriting an existing file with the same name in the target folder
   let safeName = rawSafe;
   let counter = 2;
   while (true) {
     try {
-      await rootHandle.getFileHandle(safeName, { create: false });
+      await targetDir.getFileHandle(safeName, { create: false });
       safeName = ext ? `${baseName} (${counter++}).${ext}` : `${baseName} (${counter++})`;
     } catch {
       break;
     }
   }
 
-  const fileHandle = await rootHandle.getFileHandle(safeName, { create: true });
+  const fileHandle = await targetDir.getFileHandle(safeName, { create: true });
   const writable = await fileHandle.createWritable();
   await writable.write(file);
   await writable.close();
 
   const mime = ext === 'pdf' ? 'application/pdf' : undefined;
   const blobUrl = registerBlobUrl(file, mime);
-  return { fileName: safeName, blobUrl, ext };
+  const storedPath = cleanFolder ? `${cleanFolder}/${safeName}` : safeName;
+  return { fileName: storedPath, blobUrl, ext };
 }
 
 async function resolveDirectoryForPath(

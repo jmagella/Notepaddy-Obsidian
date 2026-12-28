@@ -41,6 +41,11 @@ const COLORED_HEADER_KEY = 'notepad_colored_header';
 const SHOW_WEATHER_KEY = 'notepad_show_weather';
 const SHOW_MOON_KEY = 'notepad_show_moon_phase';
 const SHOW_SUN_KEY = 'notepad_show_sun_times';
+const ACCENT_COLOR_KEY = 'notepad_accent_color';
+const EDITOR_FONT_KEY = 'notepad_editor_font';
+const EDITOR_FONT_SIZE_KEY = 'notepad_editor_font_size';
+const EDITOR_WIDTH_KEY = 'notepad_editor_width';
+const ATTACHMENT_FOLDER_KEY = 'notepad_attachment_folder';
 const GEMINI_KEY_STORAGE = 'gemini_api_key';
 
 const VERSION = 'Obsidian Edition v1.0';
@@ -151,6 +156,27 @@ export default function App() {
   );
   const [showSunTimes, setShowSunTimes] = useState<boolean>(
     () => safeGetItem(SHOW_SUN_KEY) !== 'false'
+  );
+  const [accentColor, setAccentColor] = useState<'sky' | 'violet' | 'emerald' | 'amber' | 'rose'>(() => {
+    const saved = safeGetItem(ACCENT_COLOR_KEY);
+    if (saved === 'sky' || saved === 'violet' || saved === 'emerald' || saved === 'amber' || saved === 'rose') {
+      return saved;
+    }
+    return 'sky';
+  });
+  const [editorFont, setEditorFont] = useState<'sans' | 'serif' | 'mono'>(() => {
+    const saved = safeGetItem(EDITOR_FONT_KEY);
+    return saved === 'serif' || saved === 'mono' ? saved : 'sans';
+  });
+  const [editorFontSize, setEditorFontSize] = useState<'sm' | 'md' | 'lg'>(() => {
+    const saved = safeGetItem(EDITOR_FONT_SIZE_KEY);
+    return saved === 'sm' || saved === 'lg' ? saved : 'md';
+  });
+  const [editorWidth, setEditorWidth] = useState<'full' | 'prose'>(() => {
+    return safeGetItem(EDITOR_WIDTH_KEY) === 'prose' ? 'prose' : 'full';
+  });
+  const [attachmentFolder, setAttachmentFolder] = useState<string>(
+    () => safeGetItem(ATTACHMENT_FOLDER_KEY) || ''
   );
 
   useEffect(() => {
@@ -289,6 +315,17 @@ export default function App() {
   useEffect(() => safeSetItem(SHOW_WEATHER_KEY, String(showWeather)), [showWeather]);
   useEffect(() => safeSetItem(SHOW_MOON_KEY, String(showMoonPhase)), [showMoonPhase]);
   useEffect(() => safeSetItem(SHOW_SUN_KEY, String(showSunTimes)), [showSunTimes]);
+  useEffect(() => {
+    safeSetItem(ACCENT_COLOR_KEY, accentColor);
+    document.documentElement.classList.remove('accent-violet', 'accent-emerald', 'accent-amber', 'accent-rose');
+    if (accentColor !== 'sky') {
+      document.documentElement.classList.add(`accent-${accentColor}`);
+    }
+  }, [accentColor]);
+  useEffect(() => safeSetItem(EDITOR_FONT_KEY, editorFont), [editorFont]);
+  useEffect(() => safeSetItem(EDITOR_FONT_SIZE_KEY, editorFontSize), [editorFontSize]);
+  useEffect(() => safeSetItem(EDITOR_WIDTH_KEY, editorWidth), [editorWidth]);
+  useEffect(() => safeSetItem(ATTACHMENT_FOLDER_KEY, attachmentFolder), [attachmentFolder]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -448,19 +485,22 @@ export default function App() {
 
   const handleSaveVaultImage = async (file: File): Promise<{ src: string; embedName?: string } | null> => {
     if (vaultMode === 'fs-access' && vaultHandle) {
-      const { embedName, blobUrl } = await saveImageToVault(vaultHandle, file);
+      const { embedName, blobUrl } = await saveImageToVault(vaultHandle, file, attachmentFolder);
       setImageMap((prev) => {
         const next = new Map(prev);
         next.set(embedName.toLowerCase(), blobUrl);
+        const base = embedName.split('/').pop()?.toLowerCase();
+        if (base) next.set(base, blobUrl);
         return next;
       });
       const extMatch = embedName.match(/\.([a-zA-Z0-9]+)$/);
+      const lastSlash = embedName.lastIndexOf('/');
       setVaultImages((prev) => [
         {
           id: embedName,
-          name: embedName.replace(/\.[^.]+$/, ''),
+          name: (lastSlash >= 0 ? embedName.slice(lastSlash + 1) : embedName).replace(/\.[^.]+$/, ''),
           filePath: embedName,
-          folder: '',
+          folder: lastSlash >= 0 ? embedName.slice(0, lastSlash) : '',
           url: blobUrl,
           ext: (extMatch?.[1] || 'PNG').toUpperCase(),
           size: file.size,
@@ -477,10 +517,12 @@ export default function App() {
     file: File
   ): Promise<{ fileName: string; blobUrl: string; ext: string } | null> => {
     if (vaultMode === 'fs-access' && vaultHandle) {
-      const saved = await saveAttachmentToVault(vaultHandle, file);
+      const saved = await saveAttachmentToVault(vaultHandle, file, attachmentFolder);
       setImageMap((prev) => {
         const next = new Map(prev);
         next.set(saved.fileName.toLowerCase(), saved.blobUrl);
+        const base = saved.fileName.split('/').pop()?.toLowerCase();
+        if (base) next.set(base, saved.blobUrl);
         return next;
       });
       showToast(`Added ${saved.fileName} to vault`);
@@ -1277,6 +1319,9 @@ export default function App() {
                 isSplitActive={Boolean(splitNote)}
                 allTags={allTags}
                 coloredHeader={coloredEditorHeader}
+                editorFont={editorFont}
+                editorFontSize={editorFontSize}
+                editorWidth={editorWidth}
                 isMobile={isMobile}
                 onBack={() => setSelectedNoteId(null)}
               />
@@ -1300,6 +1345,9 @@ export default function App() {
                   onCloseSplitPane={() => setSplitNoteId(null)}
                   allTags={allTags}
                   coloredHeader={coloredEditorHeader}
+                  editorFont={editorFont}
+                  editorFontSize={editorFontSize}
+                  editorWidth={editorWidth}
                   isMobile={false}
                 />
               )}
@@ -1372,6 +1420,16 @@ export default function App() {
         onShowMoonPhaseChange={setShowMoonPhase}
         showSunTimes={showSunTimes}
         onShowSunTimesChange={setShowSunTimes}
+        accentColor={accentColor}
+        onAccentColorChange={setAccentColor}
+        editorFont={editorFont}
+        onEditorFontChange={setEditorFont}
+        editorFontSize={editorFontSize}
+        onEditorFontSizeChange={setEditorFontSize}
+        editorWidth={editorWidth}
+        onEditorWidthChange={setEditorWidth}
+        attachmentFolder={attachmentFolder}
+        onAttachmentFolderChange={setAttachmentFolder}
         vaultName={vaultName}
         vaultMode={vaultMode}
         noteCount={notes.length}

@@ -179,6 +179,15 @@ export function markdownToHtml(md: string, imageMap?: Map<string, string>): stri
     return `@@CODEBLOCK_${idx}@@`;
   });
 
+  // Local-only file links: [[local:C:\path\to\file.3dm]]
+  processed = processed.replace(/\\?\[\\?\[local:([^\]]+)\\?\]\\?\]/gi, (_full, rawPath) => {
+    const cleanPath = rawPath.trim();
+    const parts = cleanPath.replace(/\\/g, '/').split('/');
+    const fileName = parts[parts.length - 1] || cleanPath;
+    const ext = fileName.includes('.') ? (fileName.split('.').pop() || '').toLowerCase() : '';
+    return `\n<div data-obsidian-file="${escapeHtmlAttr(fileName)}" data-source-path="${escapeHtmlAttr(cleanPath)}" data-file-ext="${escapeHtmlAttr(ext)}" data-local-only="true">${escapeHtmlAttr(fileName)}</div>\n`;
+  });
+
   // Obsidian image & CAD/PDF embeds ![[file.png|419]], ![[doc.pdf]], ![[part.stl]], ![[model.3dm]]
   processed = processed.replace(/!\\?\[\\?\[([^\]|\\]+)(?:\\?\|([^\]]+?))?\\?\]\\?\]/g, (full, target, param) => {
     const cleanTarget = target.replace(/\\([_*\[\]])/g, '$1').trim();
@@ -301,7 +310,11 @@ export function htmlToMarkdown(html: string): string {
         const el = node as HTMLElement;
         const fileName = el.getAttribute('data-obsidian-file');
         if (fileName) {
+          const isLocalOnly = el.getAttribute('data-local-only') === 'true';
           const sourcePath = el.getAttribute('data-source-path') || '';
+          if (isLocalOnly && sourcePath) {
+            return `\n\n[[local:${sourcePath}]]\n\n`;
+          }
           return sourcePath ? `\n\n![[${fileName}|${sourcePath}]]\n\n` : `\n\n![[${fileName}]]\n\n`;
         }
       }
@@ -311,7 +324,7 @@ export function htmlToMarkdown(html: string): string {
 
   turndown.use(gfm);
 
-  // Obsidian PDF / STL / 3DM attachment embeds
+  // Obsidian PDF / STL / 3DM attachment embeds & Local-Only file links
   turndown.addRule('obsidianAttachment', {
     filter: (node) =>
       node.nodeName === 'DIV' && Boolean((node as HTMLElement).getAttribute('data-obsidian-file')),
@@ -319,6 +332,10 @@ export function htmlToMarkdown(html: string): string {
       const el = node as HTMLElement;
       const fileName = el.getAttribute('data-obsidian-file') || '';
       const sourcePath = el.getAttribute('data-source-path') || '';
+      const isLocalOnly = el.getAttribute('data-local-only') === 'true';
+      if (isLocalOnly && sourcePath) {
+        return `\n[[local:${sourcePath}]]\n`;
+      }
       if (!fileName) return '';
       return sourcePath ? `\n![[${fileName}|${sourcePath}]]\n` : `\n![[${fileName}]]\n`;
     },

@@ -12,6 +12,11 @@ import {
   FolderOpen,
   Check,
   Copy,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  Grid,
+  HardDrive,
 } from 'lucide-react';
 import { parseStlBuffer, parse3dmPreview, type StlMesh, type Rhino3dmInfo } from '../utils/filePreviews';
 
@@ -20,6 +25,8 @@ function StlCanvasPreview({ url }: { url: string }) {
   const [mesh, setMesh] = useState<StlMesh | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rot, setRot] = useState({ rx: -0.55, ry: 0.65 });
+  const [zoom, setZoom] = useState(1);
+  const [wireframe, setWireframe] = useState(false);
   const dragRef = useRef<{ x: number; y: number; rx: number; ry: number } | null>(null);
 
   useEffect(() => {
@@ -44,8 +51,8 @@ function StlCanvasPreview({ url }: { url: string }) {
     if (!ctx) return;
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const cssW = 300;
-    const cssH = 150;
+    const cssW = 316;
+    const cssH = 170;
     if (canvas.width !== cssW * dpr || canvas.height !== cssH * dpr) {
       canvas.width = cssW * dpr;
       canvas.height = cssH * dpr;
@@ -57,7 +64,7 @@ function StlCanvasPreview({ url }: { url: string }) {
       sinX = Math.sin(rot.rx);
     const cosY = Math.cos(rot.ry),
       sinY = Math.sin(rot.ry);
-    const scale = (Math.min(cssW, cssH) * 0.44) / mesh.radius;
+    const scale = ((Math.min(cssW, cssH) * 0.44) / mesh.radius) * zoom;
     const cx = mesh.center.x,
       cy = mesh.center.y,
       cz = mesh.center.z;
@@ -127,19 +134,32 @@ function StlCanvasPreview({ url }: { url: string }) {
 
     tris.sort((a, b) => a.z - b.z);
 
-    for (const t of tris) {
-      const r = Math.round(70 * t.shade + 25);
-      const g = Math.round(185 * t.shade + 30);
-      const b = Math.round(240 * t.shade + 40);
-      ctx.fillStyle = `rgb(${Math.min(255, r)}, ${Math.min(255, g)}, ${Math.min(255, b)})`;
+    if (wireframe) {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+      ctx.lineWidth = 0.65;
       ctx.beginPath();
-      ctx.moveTo(t.x1, t.y1);
-      ctx.lineTo(t.x2, t.y2);
-      ctx.lineTo(t.x3, t.y3);
-      ctx.closePath();
-      ctx.fill();
+      for (const t of tris) {
+        ctx.moveTo(t.x1, t.y1);
+        ctx.lineTo(t.x2, t.y2);
+        ctx.lineTo(t.x3, t.y3);
+        ctx.closePath();
+      }
+      ctx.stroke();
+    } else {
+      for (const t of tris) {
+        const r = Math.round(70 * t.shade + 25);
+        const g = Math.round(185 * t.shade + 30);
+        const b = Math.round(240 * t.shade + 40);
+        ctx.fillStyle = `rgb(${Math.min(255, r)}, ${Math.min(255, g)}, ${Math.min(255, b)})`;
+        ctx.beginPath();
+        ctx.moveTo(t.x1, t.y1);
+        ctx.lineTo(t.x2, t.y2);
+        ctx.lineTo(t.x3, t.y3);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
-  }, [mesh, rot]);
+  }, [mesh, rot, zoom, wireframe]);
 
   if (error) {
     return <div className="p-2.5 text-[11px] text-slate-400">{error}</div>;
@@ -147,8 +167,55 @@ function StlCanvasPreview({ url }: { url: string }) {
 
   return (
     <div className="relative bg-[#0b0e14] overflow-hidden">
+      {/* STL Controls: Wireframe, Zoom In/Out, Reset Camera */}
+      <div className="absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5 bg-black/65 border border-slate-700/80 rounded-md p-0.5">
+        <button
+          type="button"
+          onClick={() => setWireframe((w) => !w)}
+          className={`p-1 rounded transition-colors ${
+            wireframe ? 'bg-sky-500/30 text-sky-300' : 'text-slate-400 hover:text-white'
+          }`}
+          title={wireframe ? 'Solid Shading' : 'Wireframe'}
+        >
+          <Grid size={11} />
+        </button>
+        <button
+          type="button"
+          onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.2).toFixed(2)))}
+          className="p-1 rounded text-slate-400 hover:text-white"
+          title="Zoom Out"
+        >
+          <ZoomOut size={11} />
+        </button>
+        <button
+          type="button"
+          onClick={() => setZoom((z) => Math.min(3, +(z + 0.2).toFixed(2)))}
+          className="p-1 rounded text-slate-400 hover:text-white"
+          title="Zoom In"
+        >
+          <ZoomIn size={11} />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setRot({ rx: -0.55, ry: 0.65 });
+            setZoom(1);
+          }}
+          className="p-1 rounded text-slate-400 hover:text-white"
+          title="Reset Camera"
+        >
+          <RotateCcw size={11} />
+        </button>
+      </div>
+
       <canvas
         ref={canvasRef}
+        onWheel={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const delta = e.deltaY < 0 ? 0.15 : -0.15;
+          setZoom((z) => Math.min(3, Math.max(0.4, +(z + delta).toFixed(2))));
+        }}
         onMouseDown={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -169,12 +236,12 @@ function StlCanvasPreview({ url }: { url: string }) {
         onMouseLeave={() => {
           dragRef.current = null;
         }}
-        className="w-full h-[150px] block cursor-grab active:cursor-grabbing"
+        className="w-full h-[170px] block cursor-grab active:cursor-grabbing"
       />
       {mesh && (
         <div className="absolute bottom-1.5 left-2 right-2 flex items-center justify-between text-[9px] text-slate-400 pointer-events-none">
           <span className="flex items-center gap-1 bg-black/60 px-1.5 py-0.5 rounded">
-            <RotateCw size={9} /> Orbit
+            <RotateCw size={9} /> Orbit · Scroll to zoom
           </span>
           <span className="font-mono bg-black/60 px-1.5 py-0.5 rounded">
             {mesh.size.x.toFixed(1)}×{mesh.size.y.toFixed(1)}×{mesh.size.z.toFixed(1)}
@@ -233,13 +300,22 @@ function Rhino3dmPreview({ url }: { url: string }) {
   );
 }
 
+function toFileUrl(localPath: string): string {
+  const normalized = localPath.replace(/\\/g, '/').trim();
+  if (/^file:\/\//i.test(normalized)) return normalized;
+  if (/^[a-zA-Z]:\//.test(normalized)) return `file:///${encodeURI(normalized)}`;
+  if (normalized.startsWith('/')) return `file://${encodeURI(normalized)}`;
+  return `file:///${encodeURI(normalized)}`;
+}
+
 const AttachmentEmbedComponent = (props: NodeViewProps) => {
   const { node, deleteNode, updateAttributes } = props;
   const fileName: string = node.attrs.fileName || 'Attachment';
   const fileUrl: string = node.attrs.fileUrl || '';
   const sourcePath: string = node.attrs.sourcePath || '';
+  const isLocalOnly: boolean = Boolean(node.attrs.isLocalOnly);
   const ext: string = (node.attrs.ext || fileName.split('.').pop() || '').toLowerCase();
-  const [isOpen, setIsOpen] = useState(ext === 'stl');
+  const [isOpen, setIsOpen] = useState(!isLocalOnly && ext === 'stl');
   const [copiedPath, setCopiedPath] = useState(false);
 
   const badgeColor =
@@ -247,9 +323,11 @@ const AttachmentEmbedComponent = (props: NodeViewProps) => {
       ? 'bg-red-500/20 text-red-400 border-red-500/30'
       : ext === 'stl'
       ? 'bg-sky-500/20 text-sky-400 border-sky-500/30'
-      : 'bg-amber-500/20 text-amber-400 border-amber-500/30';
+      : ext === '3dm'
+      ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+      : 'bg-slate-500/20 text-slate-300 border-slate-500/30';
 
-  const Icon = ext === 'pdf' ? FileText : ext === 'stl' ? Box : Layers;
+  const Icon = isLocalOnly ? HardDrive : ext === 'pdf' ? FileText : ext === 'stl' ? Box : Layers;
 
   const handleSetOrCopyPath = () => {
     if (sourcePath) {
@@ -265,27 +343,39 @@ const AttachmentEmbedComponent = (props: NodeViewProps) => {
   };
 
   return (
-    <NodeViewWrapper className="my-2 select-none max-w-[320px]" contentEditable={false}>
+    <NodeViewWrapper className="my-2 select-none max-w-[340px]" contentEditable={false}>
       <div className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 overflow-hidden shadow-sm">
         {/* Compact Card Header */}
         <div className="px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800/90 flex items-center justify-between gap-1.5">
           <button
             type="button"
-            onClick={() => setIsOpen((v) => !v)}
-            className="flex items-center gap-1.5 min-w-0 flex-1 text-left"
-            title={isOpen ? 'Collapse preview' : 'Show preview'}
+            onClick={() => !isLocalOnly && setIsOpen((v) => !v)}
+            className={`flex items-center gap-1.5 min-w-0 flex-1 text-left ${isLocalOnly ? 'cursor-default' : ''}`}
+            title={isLocalOnly ? 'Local file link (this computer only)' : isOpen ? 'Collapse preview' : 'Show preview'}
           >
-            <ChevronDown
-              size={12}
-              className={`text-slate-400 shrink-0 transition-transform ${!isOpen ? '-rotate-90' : ''}`}
-            />
+            {!isLocalOnly && (
+              <ChevronDown
+                size={12}
+                className={`text-slate-400 shrink-0 transition-transform ${!isOpen ? '-rotate-90' : ''}`}
+              />
+            )}
             <Icon size={13} className="shrink-0 text-slate-500 dark:text-slate-300" />
             <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 truncate">
               {fileName}
             </span>
-            <span className={`px-1 py-0.2 rounded border text-[8px] font-mono uppercase shrink-0 ${badgeColor}`}>
-              {ext}
-            </span>
+            {ext && (
+              <span className={`px-1 py-0.2 rounded border text-[8px] font-mono uppercase shrink-0 ${badgeColor}`}>
+                {ext}
+              </span>
+            )}
+            {isLocalOnly && (
+              <span
+                className="px-1.5 py-0.2 rounded bg-amber-500/15 border border-amber-500/40 text-amber-400 text-[8px] font-semibold uppercase tracking-wide shrink-0"
+                title="Only accessible on the computer where this path exists"
+              >
+                Local Only
+              </span>
+            )}
           </button>
 
           <div className="flex items-center gap-0.5 shrink-0">
@@ -298,14 +388,20 @@ const AttachmentEmbedComponent = (props: NodeViewProps) => {
               {copiedPath ? <Check size={12} className="text-emerald-400" /> : sourcePath ? <Copy size={12} /> : <FolderOpen size={12} />}
             </button>
 
-            {fileUrl && (
+            {(fileUrl || (isLocalOnly && sourcePath)) && (
               <a
-                href={fileUrl}
+                href={isLocalOnly ? toFileUrl(sourcePath) : fileUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                download={ext === 'pdf' ? undefined : fileName}
+                download={!isLocalOnly && ext !== 'pdf' ? fileName : undefined}
                 className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
-                title={ext === 'pdf' ? 'Open PDF in new tab' : `Download ${fileName}`}
+                title={
+                  isLocalOnly
+                    ? 'Open local file link (works best from local HTML; or copy path)'
+                    : ext === 'pdf'
+                    ? 'Open PDF in new tab'
+                    : `Download ${fileName}`
+                }
               >
                 <ExternalLink size={12} />
               </a>
@@ -315,23 +411,23 @@ const AttachmentEmbedComponent = (props: NodeViewProps) => {
               type="button"
               onClick={() => deleteNode()}
               className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-red-400 hover:bg-red-500/15 transition-colors"
-              title="Remove attachment from note"
+              title="Remove link from note"
             >
               <Trash2 size={12} />
             </button>
           </div>
         </div>
 
-        {/* Optional Saved Original Path Strip */}
+        {/* Saved Original Path Strip */}
         {sourcePath && (
-          <div className="px-2.5 py-1 bg-slate-100/60 dark:bg-[#0e1116] border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-1 text-[10px] font-mono text-slate-500 dark:text-slate-400">
+          <div className="px-2.5 py-1 bg-slate-100/60 dark:bg-[#0e1116] border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-1.5 text-[10px] font-mono text-slate-500 dark:text-slate-400">
             <span className="truncate" title={sourcePath}>
               {sourcePath}
             </span>
             <button
               type="button"
               onClick={() => {
-                const edited = window.prompt('Edit original local file path:', sourcePath);
+                const edited = window.prompt('Edit local file path:', sourcePath);
                 if (edited !== null) updateAttributes({ sourcePath: edited.trim() });
               }}
               className="text-[9px] text-sky-400 hover:underline shrink-0"
@@ -341,8 +437,8 @@ const AttachmentEmbedComponent = (props: NodeViewProps) => {
           </div>
         )}
 
-        {/* Compact Preview Body */}
-        {isOpen && fileUrl && (
+        {/* Compact Preview Body (for Vault-backed PDF / STL / 3DM) */}
+        {!isLocalOnly && isOpen && fileUrl && (
           <div className="border-t border-slate-200 dark:border-slate-700/80">
             {ext === 'pdf' ? (
               <embed
@@ -377,17 +473,22 @@ export const AttachmentEmbed = Node.create({
       fileUrl: {
         default: '',
         parseHTML: (el) => el.getAttribute('data-file-url') || '',
-        renderHTML: (attrs) => ({ 'data-file-url': attrs.fileUrl }),
+        renderHTML: (attrs) => (attrs.fileUrl ? { 'data-file-url': attrs.fileUrl } : {}),
       },
       ext: {
         default: '',
         parseHTML: (el) => el.getAttribute('data-file-ext') || '',
-        renderHTML: (attrs) => ({ 'data-file-ext': attrs.ext }),
+        renderHTML: (attrs) => (attrs.ext ? { 'data-file-ext': attrs.ext } : {}),
       },
       sourcePath: {
         default: '',
         parseHTML: (el) => el.getAttribute('data-source-path') || '',
         renderHTML: (attrs) => (attrs.sourcePath ? { 'data-source-path': attrs.sourcePath } : {}),
+      },
+      isLocalOnly: {
+        default: false,
+        parseHTML: (el) => el.getAttribute('data-local-only') === 'true',
+        renderHTML: (attrs) => (attrs.isLocalOnly ? { 'data-local-only': 'true' } : {}),
       },
     };
   },

@@ -37,6 +37,16 @@ interface SettingsModalProps {
   onShowMoonPhaseChange: (value: boolean) => void;
   showSunTimes: boolean;
   onShowSunTimesChange: (value: boolean) => void;
+  accentColor: 'sky' | 'violet' | 'emerald' | 'amber' | 'rose';
+  onAccentColorChange: (value: 'sky' | 'violet' | 'emerald' | 'amber' | 'rose') => void;
+  editorFont: 'sans' | 'serif' | 'mono';
+  onEditorFontChange: (value: 'sans' | 'serif' | 'mono') => void;
+  editorFontSize: 'sm' | 'md' | 'lg';
+  onEditorFontSizeChange: (value: 'sm' | 'md' | 'lg') => void;
+  editorWidth: 'full' | 'prose';
+  onEditorWidthChange: (value: 'full' | 'prose') => void;
+  attachmentFolder: string;
+  onAttachmentFolderChange: (value: string) => void;
   vaultName: string | null;
   vaultMode: VaultMode;
   noteCount: number;
@@ -66,6 +76,16 @@ export function SettingsModal({
   onShowMoonPhaseChange,
   showSunTimes,
   onShowSunTimesChange,
+  accentColor,
+  onAccentColorChange,
+  editorFont,
+  onEditorFontChange,
+  editorFontSize,
+  onEditorFontSizeChange,
+  editorWidth,
+  onEditorWidthChange,
+  attachmentFolder,
+  onAttachmentFolderChange,
   vaultName,
   vaultMode,
   noteCount,
@@ -176,32 +196,114 @@ export function SettingsModal({
         <div className="flex-1 p-4 overflow-y-auto space-y-3">
           {activeTab === 'general' && (
             <>
-              {/* Theme Card */}
-              <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#16191f] border border-slate-200 dark:border-slate-700/80 space-y-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Theme
+              {/* Theme & Accent Color Card */}
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#16191f] border border-slate-200 dark:border-slate-700/80 space-y-3">
+                <div className="space-y-2">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Theme
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[
+                      { id: 'light', label: 'Light', icon: Sun },
+                      { id: 'medium', label: 'Medium', icon: Palette },
+                      { id: 'dark', label: 'Dark', icon: Moon },
+                      { id: 'black', label: 'Black', icon: Circle },
+                    ].map((t) => (
+                      <button
+                        key={t.id}
+                        onClick={() => onThemeChange(t.id as any)}
+                        className={cn(
+                          'px-2.5 py-2 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-1.5 border',
+                          theme === t.id
+                            ? 'bg-white dark:bg-slate-800 border-sky-400 text-slate-900 dark:text-white shadow-sm'
+                            : 'bg-white/50 dark:bg-[#0b0d11] border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:border-slate-400 dark:hover:border-slate-600'
+                        )}
+                      >
+                        <t.icon size={13} className={t.id === 'black' ? 'fill-current' : ''} />
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {[
-                    { id: 'light', label: 'Light', icon: Sun },
-                    { id: 'medium', label: 'Medium', icon: Palette },
-                    { id: 'dark', label: 'Dark', icon: Moon },
-                    { id: 'black', label: 'Black', icon: Circle },
-                  ].map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => onThemeChange(t.id as any)}
-                      className={cn(
-                        'px-2.5 py-2 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-1.5 border',
-                        theme === t.id
-                          ? 'bg-white dark:bg-slate-800 border-sky-400 text-slate-900 dark:text-white shadow-sm'
-                          : 'bg-white/50 dark:bg-[#0b0d11] border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:border-slate-400 dark:hover:border-slate-600'
-                      )}
-                    >
-                      <t.icon size={13} className={t.id === 'black' ? 'fill-current' : ''} />
-                      {t.label}
-                    </button>
-                  ))}
+
+                <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-medium text-slate-900 dark:text-slate-100">Accent Color</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Highlights, toggles, and focus rings</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {(
+                      [
+                        { id: 'sky', hex: '#38bdf8', label: 'Sky' },
+                        { id: 'violet', hex: '#a78bfa', label: 'Violet' },
+                        { id: 'emerald', hex: '#34d399', label: 'Emerald' },
+                        { id: 'amber', hex: '#fbbf24', label: 'Amber' },
+                        { id: 'rose', hex: '#fb7185', label: 'Rose' },
+                      ] as const
+                    ).map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => onAccentColorChange(c.id)}
+                        title={c.label}
+                        className={cn(
+                          'w-5 h-5 rounded-full transition-transform hover:scale-110',
+                          accentColor === c.id && 'ring-2 ring-white ring-offset-2 ring-offset-slate-900 scale-110'
+                        )}
+                        style={{ backgroundColor: c.hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Editor Typography Card */}
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#16191f] border border-slate-200 dark:border-slate-700/80 divide-y divide-slate-200 dark:divide-slate-800">
+                <div className="pb-2.5 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-medium text-slate-900 dark:text-slate-100">Editor Font</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Typography for note writing</div>
+                  </div>
+                  <Segmented
+                    value={editorFont}
+                    options={[
+                      { id: 'sans', label: 'Sans' },
+                      { id: 'serif', label: 'Serif' },
+                      { id: 'mono', label: 'Mono' },
+                    ]}
+                    onChange={onEditorFontChange}
+                  />
+                </div>
+
+                <div className="py-2.5 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-medium text-slate-900 dark:text-slate-100">Font Size</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Adjust reading comfort</div>
+                  </div>
+                  <Segmented
+                    value={editorFontSize}
+                    options={[
+                      { id: 'sm', label: 'Small' },
+                      { id: 'md', label: 'Medium' },
+                      { id: 'lg', label: 'Large' },
+                    ]}
+                    onChange={onEditorFontSizeChange}
+                  />
+                </div>
+
+                <div className="pt-2.5 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-medium text-slate-900 dark:text-slate-100">Line Width</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Centered readable column vs full width</div>
+                  </div>
+                  <Segmented
+                    value={editorWidth}
+                    options={[
+                      { id: 'full', label: 'Full' },
+                      { id: 'prose', label: 'Centered' },
+                    ]}
+                    onChange={onEditorWidthChange}
+                  />
                 </div>
               </div>
 
@@ -363,6 +465,42 @@ export function SettingsModal({
                     Disconnect
                   </button>
                 )}
+              </div>
+
+              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-[#16191f] border border-slate-200 dark:border-slate-700/80 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Default Attachment Folder
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Where dropped images, PDFs, STLs, and 3DMs are saved
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={attachmentFolder}
+                    onChange={(e) => onAttachmentFolderChange(e.target.value)}
+                    placeholder="Vault Root (leave blank) or Attachments"
+                    className="flex-1 px-2.5 py-1.5 bg-white dark:bg-[#0b0d11] border border-slate-300 dark:border-slate-700 rounded-lg text-xs focus:outline-none focus:border-sky-400 text-slate-900 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onAttachmentFolderChange('Attachments')}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:opacity-90 text-[11px] font-medium text-slate-700 dark:text-slate-200"
+                  >
+                    Attachments
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onAttachmentFolderChange('')}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:opacity-90 text-[11px] font-medium text-slate-700 dark:text-slate-200"
+                  >
+                    Root
+                  </button>
+                </div>
               </div>
 
               <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#16191f] border border-slate-200 dark:border-slate-700/80 text-[11px] text-slate-500 dark:text-slate-400 space-y-1.5 leading-relaxed">

@@ -60,6 +60,7 @@ import {
   ALargeSmall,
   Printer,
   Paperclip,
+  HardDrive,
 } from 'lucide-react';
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { Note } from '../types';
@@ -114,6 +115,9 @@ interface EditorProps {
   onCloseSplitPane?: () => void;
   allTags: string[];
   coloredHeader?: boolean;
+  editorFont?: 'sans' | 'serif' | 'mono';
+  editorFontSize?: 'sm' | 'md' | 'lg';
+  editorWidth?: 'full' | 'prose';
   isMobile?: boolean;
   onBack?: () => void;
 }
@@ -142,6 +146,9 @@ export function Editor({
   onCloseSplitPane,
   allTags,
   coloredHeader = true,
+  editorFont = 'sans',
+  editorFontSize = 'md',
+  editorWidth = 'full',
   isMobile = false,
   onBack,
 }: EditorProps) {
@@ -370,6 +377,32 @@ export function Editor({
     } finally {
       setIsProcessingImage(false);
     }
+  };
+
+  const handleInsertLocalFileLink = () => {
+    if (!editor) return;
+    const rawPath = window.prompt(
+      'Paste full local file path (labeled "Local Only" — works on this computer only):\nExample: C:\\Projects\\5454.3dm'
+    );
+    if (!rawPath || !rawPath.trim()) return;
+    const cleanPath = rawPath.trim().replace(/^["']|["']$/g, '');
+    const parts = cleanPath.replace(/\\/g, '/').split('/');
+    const fileName = parts[parts.length - 1] || cleanPath;
+    const ext = fileName.includes('.') ? (fileName.split('.').pop() || '').toLowerCase() : '';
+    const { selection } = editor.state;
+    const insertPos = selection.empty ? selection.from : selection.to;
+
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(insertPos, [
+        {
+          type: 'attachmentEmbed',
+          attrs: { fileName, sourcePath: cleanPath, ext, isLocalOnly: true },
+        },
+        { type: 'paragraph' },
+      ])
+      .run();
   };
 
   const handleCorrectText = async () => {
@@ -1035,9 +1068,15 @@ export function Editor({
                   e.target.value = '';
                 }}
               />
-              <Tooltip content="Attach PDF, STL, or 3DM">
+              <Tooltip content="Attach PDF, STL, or 3DM (Copies to Vault)">
                 <button onClick={() => attachmentInputRef.current?.click()} className={toolBtnClass(false)}>
                   <Paperclip size={15} />
+                </button>
+              </Tooltip>
+
+              <Tooltip content="Link Local File (This PC Only)">
+                <button onClick={handleInsertLocalFileLink} className={toolBtnClass(false)}>
+                  <HardDrive size={15} />
                 </button>
               </Tooltip>
 
@@ -1375,6 +1414,16 @@ export function Editor({
                         <FileCode2 size={13} className="text-slate-400" />
                         {isRawMode ? 'Rich Editor' : 'Raw Markdown'}
                       </button>
+                      <button
+                        onClick={() => {
+                          handleInsertLocalFileLink();
+                          setShowMoreMenu(false);
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-2"
+                      >
+                        <HardDrive size={13} className="text-amber-400" />
+                        Link Local File (Local Only)
+                      </button>
                       <div className="h-px bg-slate-200 dark:bg-slate-700 my-1" />
                       <button
                         onClick={() => {
@@ -1589,7 +1638,14 @@ export function Editor({
               />
             </div>
           ) : (
-            <div className="min-h-full w-full max-w-full overflow-x-hidden break-words">
+            <div
+              className={cn(
+                'min-h-full w-full overflow-x-hidden break-words',
+                editorWidth === 'prose' ? 'max-w-3xl mx-auto' : 'max-w-full',
+                editorFont === 'serif' ? 'font-serif' : editorFont === 'mono' ? 'font-mono' : 'font-sans',
+                editorFontSize === 'sm' ? 'text-sm' : editorFontSize === 'lg' ? 'text-lg' : 'text-base'
+              )}
+            >
               <EditorContent editor={editor} className="w-full max-w-full overflow-wrap-anywhere break-words" />
               {editor && (
                 <BubbleMenu
