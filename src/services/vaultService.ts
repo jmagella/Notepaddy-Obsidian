@@ -285,8 +285,23 @@ export async function saveAttachmentToVault(
   rootHandle: FileSystemDirectoryHandle,
   file: File
 ): Promise<{ fileName: string; blobUrl: string; ext: string }> {
-  const safeName = (file.name || 'attachment').replace(/[<>:"/\\|?*\x00-\x1F]/g, '-').trim();
-  const ext = (safeName.split('.').pop() || '').toLowerCase();
+  const rawSafe = (file.name || 'attachment').replace(/[<>:"/\\|?*\x00-\x1F]/g, '-').trim();
+  const dotIdx = rawSafe.lastIndexOf('.');
+  const baseName = dotIdx > 0 ? rawSafe.slice(0, dotIdx) : rawSafe;
+  const ext = dotIdx > 0 ? rawSafe.slice(dotIdx + 1).toLowerCase() : '';
+
+  // Avoid overwriting an existing file with the same name in the vault
+  let safeName = rawSafe;
+  let counter = 2;
+  while (true) {
+    try {
+      await rootHandle.getFileHandle(safeName, { create: false });
+      safeName = ext ? `${baseName} (${counter++}).${ext}` : `${baseName} (${counter++})`;
+    } catch {
+      break;
+    }
+  }
+
   const fileHandle = await rootHandle.getFileHandle(safeName, { create: true });
   const writable = await fileHandle.createWritable();
   await writable.write(file);

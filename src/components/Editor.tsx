@@ -292,9 +292,14 @@ export function Editor({
       }
     }
 
+    // Collapse selection to its end so dropping/uploading an image never replaces a selected image or text
+    const { selection } = editor.state;
+    const insertPos = selection.empty ? selection.from : selection.to;
+
     editor
       .chain()
       .focus()
+      .setTextSelection(insertPos)
       .setImage({ src: imgSrc, ...(embedName ? { obsidianEmbed: embedName, alt: embedName } : {}) } as any)
       .run();
 
@@ -328,10 +333,14 @@ export function Editor({
           }
         }
 
+        // Collapse selection to its end so dropping a file never replaces an existing selected node/text
+        const { selection } = editor.state;
+        const insertPos = selection.empty ? selection.from : selection.to;
+
         editor
           .chain()
           .focus()
-          .insertContent([
+          .insertContentAt(insertPos, [
             {
               type: 'attachmentEmbed',
               attrs: { fileName, fileUrl, ext },

@@ -323,7 +323,11 @@ export default function App() {
     setVaultHandle(handle);
     setSavedVaultHandle(handle);
     setNeedsReconnect(false);
-    setVaultGen((g) => g + 1);
+    // Only force-remount Editor when explicitly opening/reconnecting/reloading,
+    // never on silent background focus refresh (which would clear Ctrl+Z undo history).
+    if (!silent) {
+      setVaultGen((g) => g + 1);
+    }
     setVaultName(handle.name);
     setVaultMode('fs-access');
     setNotes(vaultNotes);
