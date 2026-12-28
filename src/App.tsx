@@ -80,6 +80,7 @@ export default function App() {
   const [vaultHandle, setVaultHandle] = useState<FileSystemDirectoryHandle | null>(null);
   const [savedVaultHandle, setSavedVaultHandle] = useState<FileSystemDirectoryHandle | null>(null);
   const [needsReconnect, setNeedsReconnect] = useState<boolean>(false);
+  const [vaultGen, setVaultGen] = useState<number>(0);
   const [isAutoConnecting, setIsAutoConnecting] = useState<boolean>(true);
   const [vaultName, setVaultName] = useState<string | null>(null);
   const [folders, setFolders] = useState<string[]>([]);
@@ -322,6 +323,7 @@ export default function App() {
     setVaultHandle(handle);
     setSavedVaultHandle(handle);
     setNeedsReconnect(false);
+    setVaultGen((g) => g + 1);
     setVaultName(handle.name);
     setVaultMode('fs-access');
     setNotes(vaultNotes);
@@ -1235,7 +1237,11 @@ export default function App() {
             </motion.div>
           ) : selectedNote ? (
             <motion.div
-              key={splitNote && !isMobile ? `split-${selectedNote.id}-${splitNote.id}` : selectedNote.id}
+              key={
+                splitNote && !isMobile
+                  ? `split-${selectedNote.id}-${splitNote.id}-${vaultGen}`
+                  : `${selectedNote.id}-${vaultGen}`
+              }
               initial={isMobile ? { x: '100%' } : { opacity: 0, y: 6 }}
               animate={{ x: 0, opacity: 1, y: 0 }}
               exit={isMobile ? { x: '100%' } : { opacity: 0, y: -6 }}
