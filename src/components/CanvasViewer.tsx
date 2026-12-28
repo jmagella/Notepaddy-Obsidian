@@ -9,11 +9,11 @@ import {
   ChevronLeft,
   FileText,
   Link as LinkIcon,
-  Plus,
   SquareDashed,
   Trash2,
   Type,
   Tag,
+  ExternalLink,
 } from 'lucide-react';
 import { generateId } from '../utils';
 
@@ -144,8 +144,7 @@ export function CanvasViewer({
     id: string;
     startX: number;
     startY: number;
-    origX: number;
-    origY: number;
+    items: Array<{ id: string; origX: number; origY: number }>;
   } | null>(null);
   const [nodeResize, setNodeResize] = useState<{
     id: string;
@@ -165,6 +164,10 @@ export function CanvasViewer({
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onSaveRef = useRef(onSaveCanvas);
   onSaveRef.current = onSaveCanvas;
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
+  const edgesRef = useRef(edges);
+  edgesRef.current = edges;
 
   // Reset state when switching to a different canvas file
   useEffect(() => {
@@ -325,10 +328,10 @@ export function CanvasViewer({
     const newNode: CanvasNode = {
       id,
       type: 'file',
-      x: pos.x - 140,
-      y: pos.y - 80,
-      width: 280,
-      height: 160,
+      x: pos.x - 160,
+      y: pos.y - 110,
+      width: 320,
+      height: 220,
       file: filePath,
     };
     updateGraph((ns, es) => ({ nodes: [...ns, newNode], edges: es }));
@@ -399,13 +402,52 @@ export function CanvasViewer({
   };
 
   const getNotePreview = (filePath: string) => {
-    const lower = filePath.toLowerCase();
-    const match = notes.find(
-      (n) => n.filePath.toLowerCase() === lower || `${n.title.toLowerCase()}.md` === lower
-    );
+    const clean = filePath.replace(/\\/g, '/').trim().toLowerCase();
+    const base = clean.split('/').pop() || clean;
+    const baseNoExt = base.replace(/\.md$/i, '');
+    const match = notes.find((n) => {
+      const nPath = n.filePath.replace(/\\/g, '/').trim().toLowerCase();
+      const nBase = nPath.split('/').pop() || nPath;
+      return (
+        nPath === clean ||
+        nPath === `${clean}.md` ||
+        nBase === base ||
+        nBase === `${base}.md` ||
+        n.title.trim().toLowerCase() === baseNoExt
+      );
+    });
     if (!match) return null;
-    const plain = match.content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    return { title: match.title, snippet: plain.slice(0, 220) };
+    let html = match.content || '';
+    // Render custom Tiptap file embeds (<div data-obsidian-file="..."></div>) as readable badges
+    html = html.replace(
+      /<div[^>]*data-obsidian-file="([^"]+)"[^>]*>\s*<\/div>/gi,
+      (_m, fname) =>
+        `<div style="display:inline-flex;align-items:center;gap:4px;padding:2px 7px;margin:2px 0;border-radius:6px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.3);font-size:10px;color:#38bdf8;">&#128206; ${fname}</div>`
+    );
+    // Ensure any <img> with data-obsidian-src has a live blob URL from imageMap
+    if (imageMap && imageMap.size > 0) {
+      html = html.replace(/<img([^>]*?)data-obsidian-src="([^"]+)"([^>]*?)>/gi, (full, pre, obsSrc, post) => {
+        const resolved = resolveImage(obsSrc);
+        if (!resolved) return full;
+        if (/src="[^"]*"/i.test(pre + post)) {
+          return `<img${pre}data-obsidian-src="${obsSrc}"${post}>`.replace(/src="[^"]*"/i, `src="${resolved}"`);
+        }
+        return `<img src="${resolved}"${pre}data-obsidian-src="${obsSrc}"${post}>`;
+      });
+    }
+    const hasVisualContent =
+      /<(img|div|table|pre|blockquote|ul|ol|h[1-6])/i.test(html) ||
+      html.replace(/<[^>]+>/g, '').trim().length > 0;
+    return { title: match.title, html, hasVisualContent };
+  };
+
+  const getEnclosedNodes = (group: CanvasNode) => {
+    return nodes.filter((n) => {
+      if (n.id === group.id) return false;
+      const cx = n.x + n.width / 2;
+      const cy = n.y + n.height / 2;
+      return cx >= group.x && cx <= group.x + group.width && cy >= group.y && cy <= group.y + group.height;
+    });
   };
 
   const handleToggleRaw = () => {
@@ -539,11 +581,15 @@ export function CanvasViewer({
               return;
             }
             if (nodeDrag) {
-              const dx = (e.clientX - nodeDrag.startX) / zoom;
-              const dy = (e.clientY - nodeDrag.startY) / zoom;
-              const x = Math.round(nodeDrag.origX + dx);
-              const y = Math.round(nodeDrag.origY + dy);
-              setNodes((prev) => prev.map((n) => (n.id === nodeDrag.id ? { ...n, x, y } : n)));
+              const dx = Math.round((e.clientX - nodeDrag.startX) / zoom);
+              const dy = Math.round((e.clientY - nodeDrag.startY) / zoom);
+              const dragMap = new Map(nodeDrag.items.map((it) => [it.id, it]));
+              setNodes((prev) =>
+                prev.map((n) => {
+                  const it = dragMap.get(n.id);
+                  return it ? { ...n, x: it.origX + dx, y: it.origY + dy } : n;
+                })
+              );
               return;
             }
             if (panDrag) {
@@ -555,7 +601,7 @@ export function CanvasViewer({
           }}
           onMouseUp={() => {
             if (nodeDrag || nodeResize) {
-              persistCanvas(nodes, edges);
+              persistCanvas(nodesRef.current, edgesRef.current);
             }
             setPanDrag(null);
             setNodeDrag(null);
@@ -564,7 +610,7 @@ export function CanvasViewer({
           }}
           onMouseLeave={() => {
             if (nodeDrag || nodeResize) {
-              persistCanvas(nodes, edges);
+              persistCanvas(nodesRef.current, edgesRef.current);
             }
             setPanDrag(null);
             setNodeDrag(null);
@@ -584,6 +630,7 @@ export function CanvasViewer({
             {groupNodes.map((node) => {
               const borderColor = getColor(node.color);
               const isSel = selectedNodeId === node.id;
+              const enclosed = getEnclosedNodes(node);
               return (
                 <div
                   key={node.id}
@@ -592,7 +639,16 @@ export function CanvasViewer({
                     e.stopPropagation();
                     setSelectedNodeId(node.id);
                     setSelectedEdgeId(null);
-                    setNodeDrag({ id: node.id, startX: e.clientX, startY: e.clientY, origX: node.x, origY: node.y });
+                    const children = getEnclosedNodes(node);
+                    setNodeDrag({
+                      id: node.id,
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      items: [
+                        { id: node.id, origX: node.x, origY: node.y },
+                        ...children.map((c) => ({ id: c.id, origX: c.x, origY: c.y })),
+                      ],
+                    });
                   }}
                   style={{
                     position: 'absolute',
@@ -631,14 +687,21 @@ export function CanvasViewer({
                     </div>
                   )}
 
-                  <input
-                    type="text"
-                    value={node.label || ''}
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onChange={(e) => updateNode(node.id, { label: e.target.value })}
-                    placeholder="Group Label"
-                    className="bg-transparent text-xs font-semibold text-slate-400 uppercase tracking-wider focus:outline-none focus:text-white w-full"
-                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <input
+                      type="text"
+                      value={node.label || ''}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onChange={(e) => updateNode(node.id, { label: e.target.value })}
+                      placeholder="Group Label"
+                      className="bg-transparent text-xs font-semibold text-slate-400 uppercase tracking-wider focus:outline-none focus:text-white flex-1 min-w-0"
+                    />
+                    {enclosed.length > 0 && (
+                      <span className="text-[10px] font-medium text-slate-500 bg-slate-800/70 px-1.5 py-0.5 rounded shrink-0">
+                        {enclosed.length} {enclosed.length === 1 ? 'item' : 'items'}
+                      </span>
+                    )}
+                  </div>
 
                   {/* Resize handle */}
                   <div
@@ -750,7 +813,12 @@ export function CanvasViewer({
                     e.stopPropagation();
                     setSelectedNodeId(node.id);
                     setSelectedEdgeId(null);
-                    setNodeDrag({ id: node.id, startX: e.clientX, startY: e.clientY, origX: node.x, origY: node.y });
+                    setNodeDrag({
+                      id: node.id,
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      items: [{ id: node.id, origX: node.x, origY: node.y }],
+                    });
                   }}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
@@ -840,21 +908,43 @@ export function CanvasViewer({
                         <img src={imageUrl} alt={node.file} draggable={false} className="w-full h-full object-contain" />
                       </button>
                     ) : node.type === 'file' && node.file ? (
-                      <div className="p-3 flex flex-col gap-1.5 h-full overflow-auto">
-                        <button
-                          type="button"
-                          onMouseDown={(e) => e.stopPropagation()}
-                          onClick={() => onOpenFilePath?.(node.file!)}
-                          className="flex items-center gap-1.5 font-semibold text-sky-400 hover:underline text-left shrink-0"
+                      <div className="flex flex-col h-full overflow-hidden">
+                        <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-800/40 shrink-0">
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onClick={() => onOpenFilePath?.(node.file!)}
+                            className="flex items-center gap-1.5 font-semibold text-sky-400 hover:underline text-left min-w-0 flex-1"
+                            title="Open note in editor"
+                          >
+                            <FileText size={13} className="shrink-0" />
+                            <span className="truncate">{notePreview?.title || node.file}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.stopPropagation()}
+                            onClick={() => onOpenFilePath?.(node.file!)}
+                            className="p-0.5 text-slate-400 hover:text-sky-400 shrink-0"
+                            title="Open note"
+                          >
+                            <ExternalLink size={11} />
+                          </button>
+                        </div>
+                        <div
+                          className="p-3 flex-1 overflow-auto text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed select-text"
+                          onWheel={(e) => e.stopPropagation()}
                         >
-                          <FileText size={13} className="shrink-0" />
-                          <span className="truncate">{notePreview?.title || node.file}</span>
-                        </button>
-                        {notePreview?.snippet && (
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-6">
-                            {notePreview.snippet}
-                          </p>
-                        )}
+                          {notePreview?.hasVisualContent ? (
+                            <div
+                              className="canvas-note-preview space-y-1.5 [&_h1]:text-sm [&_h1]:font-bold [&_h2]:text-xs [&_h2]:font-bold [&_h3]:text-xs [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded [&_img]:my-1 [&_a]:text-sky-400 [&_a]:underline [&_code]:bg-slate-800 [&_code]:px-1 [&_code]:rounded [&_pre]:bg-slate-950 [&_pre]:p-2 [&_pre]:rounded [&_pre]:overflow-x-auto"
+                              dangerouslySetInnerHTML={{ __html: notePreview.html }}
+                            />
+                          ) : (
+                            <span className="text-slate-500 italic">
+                              {notePreview ? 'Empty note — click title to edit' : `File not found in vault: ${node.file}`}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     ) : node.type === 'link' && node.url ? (
                       <div className="p-3 h-full overflow-auto">
