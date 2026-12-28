@@ -32,6 +32,9 @@ function classicFileProtocolPlugin(): Plugin {
           fs.writeFileSync(distIndex, html, 'utf8');
           fs.writeFileSync(path.resolve(__dirname, 'dist/Notepaddy-Obsidian.html'), html, 'utf8');
           fs.writeFileSync(path.resolve(__dirname, 'Notepaddy-Obsidian.html'), html, 'utf8');
+          const docsDir = path.resolve(__dirname, 'docs');
+          if (!fs.existsSync(docsDir)) fs.mkdirSync(docsDir, { recursive: true });
+          fs.writeFileSync(path.join(docsDir, 'index.html'), html, 'utf8');
         }
       }
     },

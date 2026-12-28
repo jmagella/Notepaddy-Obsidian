@@ -76,6 +76,7 @@ export default function App() {
   const [vaultMode, setVaultMode] = useState<VaultMode>('none');
   const [vaultHandle, setVaultHandle] = useState<FileSystemDirectoryHandle | null>(null);
   const [savedVaultHandle, setSavedVaultHandle] = useState<FileSystemDirectoryHandle | null>(null);
+  const [isAutoConnecting, setIsAutoConnecting] = useState<boolean>(true);
   const [vaultName, setVaultName] = useState<string | null>(null);
   const [folders, setFolders] = useState<string[]>([]);
   const [imageMap, setImageMap] = useState<Map<string, string>>(new Map());
@@ -180,13 +181,29 @@ export default function App() {
     };
   }, [isResizingSidebar, sidebarWidth]);
 
-  // Check if a previously connected vault handle exists in IndexedDB
+  // Automatically reconnect to the last opened vault if permission is already granted
   useEffect(() => {
-    loadSavedVaultHandle().then((handle) => {
-      if (handle) {
-        setSavedVaultHandle(handle);
+    let cancelled = false;
+    (async () => {
+      try {
+        const handle = await loadSavedVaultHandle();
+        if (cancelled) return;
+        if (handle) {
+          setSavedVaultHandle(handle);
+          const alreadyGranted = await verifyVaultPermission(handle, false);
+          if (!cancelled && alreadyGranted) {
+            await loadFromDirectoryHandle(handle, true);
+          }
+        }
+      } catch {
+        // ignore and show welcome screen
+      } finally {
+        if (!cancelled) setIsAutoConnecting(false);
       }
-    });
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -722,6 +739,14 @@ export default function App() {
   };
 
   if (vaultMode === 'none') {
+    if (isAutoConnecting) {
+      return (
+        <div className="min-h-screen w-full flex flex-col items-center justify-center bg-slate-100 dark:bg-slate-950 text-slate-500 dark:text-slate-400 gap-3">
+          <div className="w-7 h-7 rounded-full border-2 border-sky-400 border-t-transparent animate-spin" />
+          <span className="text-xs font-medium">Opening last vault...</span>
+        </div>
+      );
+    }
     return (
       <VaultWelcome
         savedVaultName={savedVaultHandle?.name || null}

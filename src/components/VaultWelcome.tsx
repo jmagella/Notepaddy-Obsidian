@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { FolderOpen, RotateCcw, HardDrive, ShieldCheck, Sparkles, AlertTriangle } from 'lucide-react';
 import { isFileSystemAccessSupported } from '../services/vaultService';
 
@@ -21,6 +21,19 @@ export function VaultWelcome({
 }: VaultWelcomeProps) {
   const folderInputRef = useRef<HTMLInputElement>(null);
   const fsSupported = isFileSystemAccessSupported();
+
+  // Allow pressing Enter to immediately reconnect the last vault
+  useEffect(() => {
+    if (!savedVaultName || !fsSupported) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        onReconnectSavedVault();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [savedVaultName, fsSupported, onReconnectSavedVault]);
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center bg-slate-100 dark:bg-slate-950 p-4 text-slate-900 dark:text-slate-100">
@@ -52,13 +65,18 @@ export function VaultWelcome({
 
         <div className="space-y-2.5">
           {savedVaultName && fsSupported && (
-            <button
-              onClick={onReconnectSavedVault}
-              className="w-full py-3 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md shadow-violet-600/20 transition-all cursor-pointer"
-            >
-              <RotateCcw size={17} />
-              Reconnect &ldquo;{savedVaultName}&rdquo;
-            </button>
+            <div className="space-y-1.5">
+              <button
+                onClick={onReconnectSavedVault}
+                className="w-full py-3 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 shadow-md shadow-sky-500/20 transition-all cursor-pointer"
+              >
+                <RotateCcw size={17} />
+                Reconnect &ldquo;{savedVaultName}&rdquo;
+              </button>
+              <p className="text-[11px] text-center text-slate-400 dark:text-slate-500">
+                Tip: Choose <strong>Allow on every visit</strong> in Chrome/Edge to auto-load with zero clicks next time.
+              </p>
+            </div>
           )}
 
           {fsSupported ? (
