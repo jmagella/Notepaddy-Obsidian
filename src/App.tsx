@@ -1315,6 +1315,7 @@ export default function App() {
                 onCreateFolder={handleCreateFolder}
                 onAddNote={() => handleAddNote()}
                 onOpenSettings={() => setIsSettingsOpen(true)}
+                onNotify={showToast}
                 onToggleSplitPane={handleToggleSplitPane}
                 isSplitActive={Boolean(splitNote)}
                 allTags={allTags}
@@ -1341,6 +1342,7 @@ export default function App() {
                   onCreateFolder={handleCreateFolder}
                   onAddNote={() => handleAddNote()}
                   onOpenSettings={() => setIsSettingsOpen(true)}
+                  onNotify={showToast}
                   isSecondaryPane
                   onCloseSplitPane={() => setSplitNoteId(null)}
                   allTags={allTags}
@@ -1430,6 +1432,7 @@ export default function App() {
         onEditorWidthChange={setEditorWidth}
         attachmentFolder={attachmentFolder}
         onAttachmentFolderChange={setAttachmentFolder}
+        vaultFolders={folders}
         vaultName={vaultName}
         vaultMode={vaultMode}
         noteCount={notes.length}

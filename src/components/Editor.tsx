@@ -109,6 +109,7 @@ interface EditorProps {
   onCreateFolder?: (folderName: string) => Promise<string | null>;
   onAddNote?: () => void;
   onOpenSettings?: () => void;
+  onNotify?: (msg: string) => void;
   onToggleSplitPane?: () => void;
   isSplitActive?: boolean;
   isSecondaryPane?: boolean;
@@ -140,6 +141,7 @@ export function Editor({
   onCreateFolder,
   onAddNote,
   onOpenSettings,
+  onNotify,
   onToggleSplitPane,
   isSplitActive = false,
   isSecondaryPane = false,
@@ -382,26 +384,33 @@ export function Editor({
   const handleInsertLocalFileLink = () => {
     if (!editor) return;
     const rawPath = window.prompt(
-      'Paste full local file path (labeled "Local Only" — works on this computer only):\nExample: C:\\Projects\\5454.3dm'
+      'Paste a local file or folder path (inserts a plain inline link — no file copy, labeled Local Only):\nExample: C:\\Projects\\5454.3dm  or  C:\\Projects\\Subway'
     );
     if (!rawPath || !rawPath.trim()) return;
     const cleanPath = rawPath.trim().replace(/^["']|["']$/g, '');
-    const parts = cleanPath.replace(/\\/g, '/').split('/');
-    const fileName = parts[parts.length - 1] || cleanPath;
-    const ext = fileName.includes('.') ? (fileName.split('.').pop() || '').toLowerCase() : '';
+    const normalized = cleanPath.replace(/\\/g, '/').replace(/\/+$/, '');
+    const parts = normalized.split('/');
+    const label = parts[parts.length - 1] || cleanPath;
+    const fileUrl = /^file:\/\//i.test(normalized)
+      ? normalized
+      : /^[a-zA-Z]:\//.test(normalized)
+      ? `file:///${encodeURI(normalized)}`
+      : normalized.startsWith('/')
+      ? `file://${encodeURI(normalized)}`
+      : `file:///${encodeURI(normalized)}`;
+
+    const safePath = cleanPath.replace(/"/g, '&quot;');
+    const safeLabel = label.replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const { selection } = editor.state;
     const insertPos = selection.empty ? selection.from : selection.to;
 
     editor
       .chain()
       .focus()
-      .insertContentAt(insertPos, [
-        {
-          type: 'attachmentEmbed',
-          attrs: { fileName, sourcePath: cleanPath, ext, isLocalOnly: true },
-        },
-        { type: 'paragraph' },
-      ])
+      .insertContentAt(
+        insertPos,
+        `<a href="${fileUrl}" data-local-path="${safePath}" class="local-file-link" title="Local only (this PC): ${safePath} — Click to copy path">${safeLabel} (Local)</a> `
+      )
       .run();
   };
 
@@ -540,8 +549,16 @@ export function Editor({
         click: (_view, event) => {
           const targetEl = (event.target as HTMLElement)?.closest('a');
           if (!targetEl) return false;
-          const wikilink = targetEl.getAttribute('data-wikilink');
+          const localPath = targetEl.getAttribute('data-local-path');
           const href = targetEl.getAttribute('href') || '';
+          if (localPath || href.startsWith('file://')) {
+            event.preventDefault();
+            const pathToCopy = localPath || decodeURI(href.replace(/^file:\/\/\//i, '').replace(/^file:\/\//i, ''));
+            navigator.clipboard?.writeText(pathToCopy);
+            onNotify?.(`Copied local path: ${pathToCopy}`);
+            return true;
+          }
+          const wikilink = targetEl.getAttribute('data-wikilink');
           if (wikilink && onOpenWikilink) {
             event.preventDefault();
             onOpenWikilink(wikilink);
@@ -1074,7 +1091,7 @@ export function Editor({
                 </button>
               </Tooltip>
 
-              <Tooltip content="Link Local File (This PC Only)">
+              <Tooltip content="Insert Local File / Folder Link (No Embed)">
                 <button onClick={handleInsertLocalFileLink} className={toolBtnClass(false)}>
                   <HardDrive size={15} />
                 </button>
@@ -1422,7 +1439,7 @@ export function Editor({
                         className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-2"
                       >
                         <HardDrive size={13} className="text-amber-400" />
-                        Link Local File (Local Only)
+                        Link Local File / Folder
                       </button>
                       <div className="h-px bg-slate-200 dark:bg-slate-700 my-1" />
                       <button

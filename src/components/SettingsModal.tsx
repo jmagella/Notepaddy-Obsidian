@@ -47,6 +47,7 @@ interface SettingsModalProps {
   onEditorWidthChange: (value: 'full' | 'prose') => void;
   attachmentFolder: string;
   onAttachmentFolderChange: (value: string) => void;
+  vaultFolders: string[];
   vaultName: string | null;
   vaultMode: VaultMode;
   noteCount: number;
@@ -86,6 +87,7 @@ export function SettingsModal({
   onEditorWidthChange,
   attachmentFolder,
   onAttachmentFolderChange,
+  vaultFolders,
   vaultName,
   vaultMode,
   noteCount,
@@ -479,27 +481,42 @@ export function SettingsModal({
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={attachmentFolder}
-                    onChange={(e) => onAttachmentFolderChange(e.target.value)}
-                    placeholder="Vault Root (leave blank) or Attachments"
-                    className="flex-1 px-2.5 py-1.5 bg-white dark:bg-[#0b0d11] border border-slate-300 dark:border-slate-700 rounded-lg text-xs focus:outline-none focus:border-sky-400 text-slate-900 dark:text-white"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => onAttachmentFolderChange('Attachments')}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:opacity-90 text-[11px] font-medium text-slate-700 dark:text-slate-200"
+                  <select
+                    value={
+                      attachmentFolder === '' ||
+                      attachmentFolder === 'Attachments' ||
+                      vaultFolders.includes(attachmentFolder)
+                        ? attachmentFolder
+                        : '__CUSTOM__'
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '__CUSTOM__') {
+                        const custom = window.prompt('Enter custom attachment folder name:', attachmentFolder || 'Assets');
+                        if (custom !== null) onAttachmentFolderChange(custom.trim());
+                        return;
+                      }
+                      onAttachmentFolderChange(val);
+                    }}
+                    className="flex-1 px-2.5 py-1.5 bg-white dark:bg-[#0b0d11] border border-slate-300 dark:border-slate-700 rounded-lg text-xs focus:outline-none focus:border-sky-400 text-slate-900 dark:text-white cursor-pointer"
                   >
-                    Attachments
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onAttachmentFolderChange('')}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:opacity-90 text-[11px] font-medium text-slate-700 dark:text-slate-200"
-                  >
-                    Root
-                  </button>
+                    <option value="">Vault Root</option>
+                    <option value="Attachments">Attachments/</option>
+                    {vaultFolders
+                      .filter((f) => f !== 'Archive' && !f.startsWith('Archive/') && f !== 'Attachments')
+                      .map((f) => (
+                        <option key={f} value={f}>
+                          {f}/
+                        </option>
+                      ))}
+                    <option value="__CUSTOM__">
+                      {attachmentFolder &&
+                      attachmentFolder !== 'Attachments' &&
+                      !vaultFolders.includes(attachmentFolder)
+                        ? `${attachmentFolder}/ (Custom)`
+                        : '+ Custom folder...'}
+                    </option>
+                  </select>
                 </div>
               </div>
 
