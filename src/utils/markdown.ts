@@ -191,7 +191,8 @@ export function markdownToHtml(md: string, imageMap?: Map<string, string>): stri
 
     if (isAttachment) {
       const ext = (cleanTarget.split('.').pop() || '').toLowerCase();
-      return `\n<div data-obsidian-file="${escapeHtmlAttr(cleanTarget)}" data-file-url="${escapeHtmlAttr(resolvedSrc)}" data-file-ext="${escapeHtmlAttr(ext)}"></div>\n`;
+      const sourcePathAttr = param ? ` data-source-path="${escapeHtmlAttr(param.trim())}"` : '';
+      return `\n<div data-obsidian-file="${escapeHtmlAttr(cleanTarget)}" data-file-url="${escapeHtmlAttr(resolvedSrc)}" data-file-ext="${escapeHtmlAttr(ext)}"${sourcePathAttr}></div>\n`;
     }
 
     let widthAttr = '';
@@ -304,8 +305,11 @@ export function htmlToMarkdown(html: string): string {
     filter: (node) =>
       node.nodeName === 'DIV' && Boolean((node as HTMLElement).getAttribute('data-obsidian-file')),
     replacement: (_content, node) => {
-      const fileName = (node as HTMLElement).getAttribute('data-obsidian-file') || '';
-      return fileName ? `\n![[${fileName}]]\n` : '';
+      const el = node as HTMLElement;
+      const fileName = el.getAttribute('data-obsidian-file') || '';
+      const sourcePath = el.getAttribute('data-source-path') || '';
+      if (!fileName) return '';
+      return sourcePath ? `\n![[${fileName}|${sourcePath}]]\n` : `\n![[${fileName}]]\n`;
     },
   });
 

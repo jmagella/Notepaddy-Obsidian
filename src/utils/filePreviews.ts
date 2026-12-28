@@ -134,8 +134,8 @@ export function parse3dmPreview(buffer: ArrayBuffer): Rhino3dmInfo {
     version = `Rhino ${verMatch[1]}`;
   }
 
-  // Scan the first 512 KB for an embedded PNG thumbnail (89 50 4E 47 0D 0A 1A 0A ... IEND)
-  const scanLimit = Math.min(bytes.length, 512 * 1024);
+  // Scan for a genuine embedded PNG thumbnail (89 50 4E 47 0D 0A 1A 0A ... IEND)
+  const scanLimit = Math.min(bytes.length, 1024 * 1024);
   for (let i = 0; i < scanLimit - 16; i++) {
     if (
       bytes[i] === 0x89 &&
@@ -147,8 +147,7 @@ export function parse3dmPreview(buffer: ArrayBuffer): Rhino3dmInfo {
       bytes[i + 6] === 0x1a &&
       bytes[i + 7] === 0x0a
     ) {
-      // Find PNG IEND chunk (49 45 4E 44 AE 42 60 82)
-      for (let j = i + 8; j < Math.min(bytes.length - 8, i + 400 * 1024); j++) {
+      for (let j = i + 8; j < Math.min(bytes.length - 8, i + 500 * 1024); j++) {
         if (
           bytes[j] === 0x49 &&
           bytes[j + 1] === 0x45 &&
@@ -161,44 +160,6 @@ export function parse3dmPreview(buffer: ArrayBuffer): Rhino3dmInfo {
         ) {
           const pngBlob = new Blob([bytes.subarray(i, j + 8)], { type: 'image/png' });
           return { version, thumbnailUrl: URL.createObjectURL(pngBlob) };
-        }
-      }
-    }
-  }
-
-  // Scan the first 512 KB for an embedded Windows BITMAPINFOHEADER (40-byte header: 28 00 00 00)
-  // used by Rhino 5/6/7/8 for preview thumbnails
-  const view = new DataView(buffer);
-  for (let i = 32; i < scanLimit - 40; i++) {
-    if (bytes[i] === 0x28 && bytes[i + 1] === 0x00 && bytes[i + 2] === 0x00 && bytes[i + 3] === 0x00) {
-      const w = view.getInt32(i + 4, true);
-      const h = Math.abs(view.getInt32(i + 8, true));
-      const planes = view.getUint16(i + 12, true);
-      const bpp = view.getUint16(i + 14, true);
-      const compression = view.getUint32(i + 16, true);
-      if (
-        w >= 64 &&
-        w <= 1024 &&
-        h >= 64 &&
-        h <= 1024 &&
-        planes === 1 &&
-        (bpp === 24 || bpp === 32) &&
-        compression === 0
-      ) {
-        const rowSize = Math.floor((bpp * w + 31) / 32) * 4;
-        const pixelBytes = rowSize * h;
-        const dibLen = 40 + pixelBytes;
-        if (i + dibLen <= bytes.length) {
-          // Wrap DIB in a 14-byte BMP file header
-          const bmp = new Uint8Array(14 + dibLen);
-          const bmpView = new DataView(bmp.buffer);
-          bmp[0] = 0x42; // 'B'
-          bmp[1] = 0x4d; // 'M'
-          bmpView.setUint32(2, 14 + dibLen, true);
-          bmpView.setUint32(10, 14 + 40, true);
-          bmp.set(bytes.subarray(i, i + dibLen), 14);
-          const bmpBlob = new Blob([bmp], { type: 'image/bmp' });
-          return { version, thumbnailUrl: URL.createObjectURL(bmpBlob) };
         }
       }
     }

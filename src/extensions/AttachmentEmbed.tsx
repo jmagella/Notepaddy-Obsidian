@@ -1,7 +1,18 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, NodeViewProps } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
-import { FileText, Box, Layers, ExternalLink, ChevronDown, RotateCw } from 'lucide-react';
+import {
+  FileText,
+  Box,
+  Layers,
+  ExternalLink,
+  ChevronDown,
+  RotateCw,
+  Trash2,
+  FolderOpen,
+  Check,
+  Copy,
+} from 'lucide-react';
 import { parseStlBuffer, parse3dmPreview, type StlMesh, type Rhino3dmInfo } from '../utils/filePreviews';
 
 function StlCanvasPreview({ url }: { url: string }) {
@@ -32,15 +43,21 @@ function StlCanvasPreview({ url }: { url: string }) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cssW = 300;
+    const cssH = 150;
+    if (canvas.width !== cssW * dpr || canvas.height !== cssH * dpr) {
+      canvas.width = cssW * dpr;
+      canvas.height = cssH * dpr;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
 
     const cosX = Math.cos(rot.rx),
       sinX = Math.sin(rot.rx);
     const cosY = Math.cos(rot.ry),
       sinY = Math.sin(rot.ry);
-    const scale = (Math.min(w, h) * 0.42) / mesh.radius;
+    const scale = (Math.min(cssW, cssH) * 0.44) / mesh.radius;
     const cx = mesh.center.x,
       cy = mesh.center.y,
       cz = mesh.center.z;
@@ -59,17 +76,16 @@ function StlCanvasPreview({ url }: { url: string }) {
     const pos = mesh.positions;
     for (let i = 0; i < mesh.triangleCount; i++) {
       const base = i * 9;
-      let ax = pos[base] - cx,
+      const ax = pos[base] - cx,
         ay = pos[base + 1] - cy,
         az = pos[base + 2] - cz;
-      let bx = pos[base + 3] - cx,
+      const bx = pos[base + 3] - cx,
         by = pos[base + 4] - cy,
         bz = pos[base + 5] - cz;
-      let dx = pos[base + 6] - cx,
+      const dx = pos[base + 6] - cx,
         dy = pos[base + 7] - cy,
         dz = pos[base + 8] - cz;
 
-      // Rotate Y then X
       const rx1 = ax * cosY - az * sinY;
       const rz1 = ax * sinY + az * cosY;
       const ry1 = ay * cosX - rz1 * sinX;
@@ -85,7 +101,6 @@ function StlCanvasPreview({ url }: { url: string }) {
       const ry3 = dy * cosX - rz3 * sinX;
       const fz3 = dy * sinX + rz3 * cosX;
 
-      // Compute face normal in view space for shading
       const ux = rx2 - rx1,
         uy = ry2 - ry1,
         uz = fz2 - fz1;
@@ -96,28 +111,26 @@ function StlCanvasPreview({ url }: { url: string }) {
       const ny = uz * vx - ux * vz;
       const nz = ux * vy - uy * vx;
       const nLen = Math.hypot(nx, ny, nz) || 1;
-      // Directional light from top-front-right
       const dot = Math.abs((nx * 0.35 + ny * -0.5 + nz * 0.79) / nLen);
 
       tris.push({
-        x1: w / 2 + rx1 * scale,
-        y1: h / 2 - ry1 * scale,
-        x2: w / 2 + rx2 * scale,
-        y2: h / 2 - ry2 * scale,
-        x3: w / 2 + rx3 * scale,
-        y3: h / 2 - ry3 * scale,
+        x1: cssW / 2 + rx1 * scale,
+        y1: cssH / 2 - ry1 * scale,
+        x2: cssW / 2 + rx2 * scale,
+        y2: cssH / 2 - ry2 * scale,
+        x3: cssW / 2 + rx3 * scale,
+        y3: cssH / 2 - ry3 * scale,
         z: (fz1 + fz2 + fz3) / 3,
-        shade: 0.25 + dot * 0.75,
+        shade: 0.28 + dot * 0.72,
       });
     }
 
-    // Painter's algorithm sort (back to front)
     tris.sort((a, b) => a.z - b.z);
 
     for (const t of tris) {
-      const r = Math.round(56 * t.shade + 20);
-      const g = Math.round(189 * t.shade + 25);
-      const b = Math.round(248 * t.shade + 35);
+      const r = Math.round(70 * t.shade + 25);
+      const g = Math.round(185 * t.shade + 30);
+      const b = Math.round(240 * t.shade + 40);
       ctx.fillStyle = `rgb(${Math.min(255, r)}, ${Math.min(255, g)}, ${Math.min(255, b)})`;
       ctx.beginPath();
       ctx.moveTo(t.x1, t.y1);
@@ -129,15 +142,13 @@ function StlCanvasPreview({ url }: { url: string }) {
   }, [mesh, rot]);
 
   if (error) {
-    return <div className="p-3 text-xs text-slate-400">{error}</div>;
+    return <div className="p-2.5 text-[11px] text-slate-400">{error}</div>;
   }
 
   return (
-    <div className="relative bg-[#0b0e14] rounded-b-lg overflow-hidden">
+    <div className="relative bg-[#0b0e14] overflow-hidden">
       <canvas
         ref={canvasRef}
-        width={420}
-        height={220}
         onMouseDown={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -148,8 +159,8 @@ function StlCanvasPreview({ url }: { url: string }) {
           const dx = e.clientX - dragRef.current.x;
           const dy = e.clientY - dragRef.current.y;
           setRot({
-            ry: dragRef.current.ry + dx * 0.012,
-            rx: dragRef.current.rx + dy * 0.012,
+            ry: dragRef.current.ry + dx * 0.014,
+            rx: dragRef.current.rx + dy * 0.014,
           });
         }}
         onMouseUp={() => {
@@ -158,16 +169,15 @@ function StlCanvasPreview({ url }: { url: string }) {
         onMouseLeave={() => {
           dragRef.current = null;
         }}
-        className="w-full h-[220px] block cursor-grab active:cursor-grabbing"
+        className="w-full h-[150px] block cursor-grab active:cursor-grabbing"
       />
       {mesh && (
-        <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[10px] text-slate-400 pointer-events-none">
-          <span className="flex items-center gap-1 bg-black/60 px-2 py-0.5 rounded">
-            <RotateCw size={10} /> Drag to orbit
+        <div className="absolute bottom-1.5 left-2 right-2 flex items-center justify-between text-[9px] text-slate-400 pointer-events-none">
+          <span className="flex items-center gap-1 bg-black/60 px-1.5 py-0.5 rounded">
+            <RotateCw size={9} /> Orbit
           </span>
-          <span className="font-mono bg-black/60 px-2 py-0.5 rounded">
-            {mesh.size.x.toFixed(1)} × {mesh.size.y.toFixed(1)} × {mesh.size.z.toFixed(1)} &bull;{' '}
-            {mesh.triangleCount.toLocaleString()} tris
+          <span className="font-mono bg-black/60 px-1.5 py-0.5 rounded">
+            {mesh.size.x.toFixed(1)}×{mesh.size.y.toFixed(1)}×{mesh.size.z.toFixed(1)}
           </span>
         </div>
       )}
@@ -199,35 +209,38 @@ function Rhino3dmPreview({ url }: { url: string }) {
   }, [url]);
 
   if (!info) {
-    return <div className="p-3 text-[11px] text-slate-400">Loading Rhino 3DM preview...</div>;
+    return <div className="p-2.5 text-[11px] text-slate-400">Reading 3DM...</div>;
+  }
+
+  if (!info.thumbnailUrl) {
+    return (
+      <div className="bg-[#0b0e14] px-3 py-2.5 flex items-center justify-between text-[11px] text-slate-400">
+        <span>{info.version ? `${info.version} Model` : 'Rhino 3DM Model'}</span>
+        <span className="text-[10px] opacity-60">No PNG thumbnail</span>
+      </div>
+    );
   }
 
   return (
-    <div className="bg-[#0b0e14] p-3 flex items-center justify-center flex-col gap-2">
-      {info.thumbnailUrl ? (
-        <img
-          src={info.thumbnailUrl}
-          alt="Rhino 3DM preview"
-          className="max-h-[220px] max-w-full rounded object-contain shadow"
-        />
-      ) : (
-        <div className="py-6 text-xs text-slate-400 text-center">
-          No embedded preview thumbnail found in this .3dm file
-        </div>
-      )}
-      {info.version && (
-        <div className="text-[10px] font-mono text-slate-400">{info.version} OpenNURBS Model</div>
-      )}
+    <div className="bg-[#0b0e14] p-2 flex items-center justify-center flex-col gap-1">
+      <img
+        src={info.thumbnailUrl}
+        alt="Rhino 3DM preview"
+        className="max-h-[140px] max-w-full rounded object-contain"
+      />
+      {info.version && <div className="text-[9px] font-mono text-slate-400">{info.version}</div>}
     </div>
   );
 }
 
 const AttachmentEmbedComponent = (props: NodeViewProps) => {
-  const { node } = props;
+  const { node, deleteNode, updateAttributes } = props;
   const fileName: string = node.attrs.fileName || 'Attachment';
   const fileUrl: string = node.attrs.fileUrl || '';
+  const sourcePath: string = node.attrs.sourcePath || '';
   const ext: string = (node.attrs.ext || fileName.split('.').pop() || '').toLowerCase();
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState(ext === 'stl');
+  const [copiedPath, setCopiedPath] = useState(false);
 
   const badgeColor =
     ext === 'pdf'
@@ -238,51 +251,104 @@ const AttachmentEmbedComponent = (props: NodeViewProps) => {
 
   const Icon = ext === 'pdf' ? FileText : ext === 'stl' ? Box : Layers;
 
+  const handleSetOrCopyPath = () => {
+    if (sourcePath) {
+      navigator.clipboard?.writeText(sourcePath);
+      setCopiedPath(true);
+      setTimeout(() => setCopiedPath(false), 1500);
+      return;
+    }
+    const entered = window.prompt('Paste original local file path (e.g. C:\\Projects\\Model.3dm):', '');
+    if (entered && entered.trim()) {
+      updateAttributes({ sourcePath: entered.trim() });
+    }
+  };
+
   return (
-    <NodeViewWrapper className="my-2.5 select-none max-w-xl" contentEditable={false}>
-      <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 overflow-hidden shadow-sm">
-        {/* Card Header */}
-        <div className="px-3 py-2 bg-slate-100 dark:bg-slate-800/90 flex items-center justify-between gap-2">
+    <NodeViewWrapper className="my-2 select-none max-w-[320px]" contentEditable={false}>
+      <div className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 overflow-hidden shadow-sm">
+        {/* Compact Card Header */}
+        <div className="px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800/90 flex items-center justify-between gap-1.5">
           <button
             type="button"
             onClick={() => setIsOpen((v) => !v)}
-            className="flex items-center gap-2 min-w-0 flex-1 text-left group"
+            className="flex items-center gap-1.5 min-w-0 flex-1 text-left"
+            title={isOpen ? 'Collapse preview' : 'Show preview'}
           >
             <ChevronDown
-              size={13}
+              size={12}
               className={`text-slate-400 shrink-0 transition-transform ${!isOpen ? '-rotate-90' : ''}`}
             />
-            <Icon size={15} className="shrink-0 text-slate-500 dark:text-slate-300" />
-            <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+            <Icon size={13} className="shrink-0 text-slate-500 dark:text-slate-300" />
+            <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 truncate">
               {fileName}
             </span>
-            <span className={`px-1.5 py-0.5 rounded border text-[9px] font-mono uppercase shrink-0 ${badgeColor}`}>
+            <span className={`px-1 py-0.2 rounded border text-[8px] font-mono uppercase shrink-0 ${badgeColor}`}>
               {ext}
             </span>
           </button>
 
-          {fileUrl && (
-            <a
-              href={fileUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              download={ext === 'pdf' ? undefined : fileName}
-              className="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/10 dark:hover:bg-white/10 transition-colors shrink-0"
-              title={ext === 'pdf' ? 'Open PDF in new tab' : `Download ${fileName}`}
+          <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleSetOrCopyPath}
+              className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-sky-400 hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+              title={sourcePath ? `Copy path: ${sourcePath}` : 'Link original folder/file path'}
             >
-              <ExternalLink size={13} />
-            </a>
-          )}
+              {copiedPath ? <Check size={12} className="text-emerald-400" /> : sourcePath ? <Copy size={12} /> : <FolderOpen size={12} />}
+            </button>
+
+            {fileUrl && (
+              <a
+                href={fileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                download={ext === 'pdf' ? undefined : fileName}
+                className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                title={ext === 'pdf' ? 'Open PDF in new tab' : `Download ${fileName}`}
+              >
+                <ExternalLink size={12} />
+              </a>
+            )}
+
+            <button
+              type="button"
+              onClick={() => deleteNode()}
+              className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-red-400 hover:bg-red-500/15 transition-colors"
+              title="Remove attachment from note"
+            >
+              <Trash2 size={12} />
+            </button>
+          </div>
         </div>
 
-        {/* Live Preview Body */}
+        {/* Optional Saved Original Path Strip */}
+        {sourcePath && (
+          <div className="px-2.5 py-1 bg-slate-100/60 dark:bg-[#0e1116] border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-1 text-[10px] font-mono text-slate-500 dark:text-slate-400">
+            <span className="truncate" title={sourcePath}>
+              {sourcePath}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const edited = window.prompt('Edit original local file path:', sourcePath);
+                if (edited !== null) updateAttributes({ sourcePath: edited.trim() });
+              }}
+              className="text-[9px] text-sky-400 hover:underline shrink-0"
+            >
+              Edit
+            </button>
+          </div>
+        )}
+
+        {/* Compact Preview Body */}
         {isOpen && fileUrl && (
           <div className="border-t border-slate-200 dark:border-slate-700/80">
             {ext === 'pdf' ? (
-              <iframe
-                src={fileUrl}
-                title={fileName}
-                className="w-full h-[380px] border-0 bg-white"
+              <embed
+                src={`${fileUrl}#toolbar=0&navpanes=0&view=FitH`}
+                type="application/pdf"
+                className="w-full h-[180px] block bg-white"
               />
             ) : ext === 'stl' ? (
               <StlCanvasPreview url={fileUrl} />
@@ -317,6 +383,11 @@ export const AttachmentEmbed = Node.create({
         default: '',
         parseHTML: (el) => el.getAttribute('data-file-ext') || '',
         renderHTML: (attrs) => ({ 'data-file-ext': attrs.ext }),
+      },
+      sourcePath: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-source-path') || '',
+        renderHTML: (attrs) => (attrs.sourcePath ? { 'data-source-path': attrs.sourcePath } : {}),
       },
     };
   },

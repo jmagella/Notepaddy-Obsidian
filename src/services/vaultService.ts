@@ -17,8 +17,9 @@ export function revokeVaultBlobUrls() {
   activeBlobUrls = [];
 }
 
-function registerBlobUrl(file: File): string {
-  const url = URL.createObjectURL(file);
+function registerBlobUrl(file: File, forcedMime?: string): string {
+  const blob = forcedMime && file.type !== forcedMime ? new Blob([file], { type: forcedMime }) : file;
+  const url = URL.createObjectURL(blob);
   activeBlobUrls.push(url);
   return url;
 }
@@ -183,7 +184,8 @@ export async function readVaultNotes(
               lastModified: file.lastModified,
             });
           } else if (ATTACHMENT_EXT_RE.test(entry.name)) {
-            const blobUrl = registerBlobUrl(file);
+            const mime = entry.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : undefined;
+            const blobUrl = registerBlobUrl(file, mime);
             imageMap.set(relPath.toLowerCase(), blobUrl);
             if (!imageMap.has(entry.name.toLowerCase())) {
               imageMap.set(entry.name.toLowerCase(), blobUrl);
@@ -290,7 +292,8 @@ export async function saveAttachmentToVault(
   await writable.write(file);
   await writable.close();
 
-  const blobUrl = registerBlobUrl(file);
+  const mime = ext === 'pdf' ? 'application/pdf' : undefined;
+  const blobUrl = registerBlobUrl(file, mime);
   return { fileName: safeName, blobUrl, ext };
 }
 
@@ -425,7 +428,8 @@ export async function readNotesFromFileList(
     });
 
     if (ATTACHMENT_EXT_RE.test(file.name)) {
-      const blobUrl = registerBlobUrl(file);
+      const mime = file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : undefined;
+      const blobUrl = registerBlobUrl(file, mime);
       imageMap.set(innerPath.toLowerCase(), blobUrl);
       if (!imageMap.has(file.name.toLowerCase())) {
         imageMap.set(file.name.toLowerCase(), blobUrl);
