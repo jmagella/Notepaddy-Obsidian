@@ -46,8 +46,8 @@ import { safeGetItem, safeSetItem } from '../utils/storage';
 import { NoteIcon } from './NoteIcon';
 import { Tooltip } from './Tooltip';
 import { WeatherWidget } from './WeatherWidget';
-import { MoonPhaseWidget } from './MoonPhaseWidget';
-import { SunTimesWidget } from './SunTimesWidget';
+import { MoonPhaseWidget, getMoonPhaseEmoji } from './MoonPhaseWidget';
+import { SunTimesWidget, getCompactSunRange } from './SunTimesWidget';
 
 const COLOR_NAMES: Record<string, string> = {
   default: 'Uncolored',
@@ -284,7 +284,19 @@ export function Sidebar({
   const [listDensity, setListDensity] = useState<'card' | 'compact'>(
     () => (safeGetItem('notepaddy_list_density') === 'compact' ? 'compact' : 'card')
   );
+  const [cachedTemp, setCachedTemp] = useState<string | null>(() => safeGetItem('notepaddy_weather_last_temp'));
   const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    const onTemp = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (typeof detail === 'number' || typeof detail === 'string') {
+        setCachedTemp(String(detail));
+      }
+    };
+    window.addEventListener('notepaddy:weather-temp', onTemp);
+    return () => window.removeEventListener('notepaddy:weather-temp', onTemp);
+  }, []);
   const navMenuRef = useRef<HTMLDivElement>(null);
   const sortMenuRef = useRef<HTMLDivElement>(null);
   const noteMenuRef = useRef<HTMLDivElement>(null);
@@ -1216,11 +1228,21 @@ export function Sidebar({
                         className={cn(
                           'w-full text-left px-2 py-1 rounded-md transition-all cursor-pointer flex items-center justify-between gap-2 text-xs group',
                           isSelected
-                            ? 'bg-sky-500/15 text-slate-900 dark:text-white font-medium border border-sky-400/50'
+                            ? hasColor
+                              ? 'text-slate-900 dark:text-white font-medium border'
+                              : 'bg-sky-500/15 text-slate-900 dark:text-white font-medium border border-sky-400/50'
                             : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 border border-transparent',
                           dragOverPinId === note.id && 'ring-1 ring-sky-400',
                           draggedNoteId === note.id && 'opacity-50'
                         )}
+                        style={
+                          isSelected && hasColor
+                            ? {
+                                borderColor: `${note.color}99`,
+                                backgroundColor: `${note.color}22`,
+                              }
+                            : undefined
+                        }
                       >
                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
                           <span
@@ -1645,15 +1667,26 @@ export function Sidebar({
             !widgetsCollapsed && 'border-b border-slate-200 dark:border-slate-700'
           )}
         >
-          <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+          <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 shrink-0">
             <ChevronDown size={13} className={cn('text-slate-400 transition-transform', widgetsCollapsed && '-rotate-90')} />
-            Widgets &amp; Reminders
+            {widgetsCollapsed ? 'Widgets' : 'Widgets & Reminders'}
           </span>
-          <span className="text-[10px] text-slate-400 dark:text-slate-500 truncate max-w-[115px]">
-            {widgetsCollapsed && reminders.length > 0
-              ? `${reminders.length} due · ${vaultName || 'Local'}`
-              : vaultName || 'Local'}
-          </span>
+          {widgetsCollapsed ? (
+            <span className="text-[10px] text-slate-500 dark:text-slate-300 flex items-center gap-1.5 truncate ml-2">
+              {showWeather && cachedTemp && <span>{cachedTemp}&deg;F</span>}
+              {showMoonPhase && <span>{getMoonPhaseEmoji()}</span>}
+              {showSunTimes && <span className="opacity-80">{getCompactSunRange()}</span>}
+              {reminders.length > 0 && (
+                <span className="px-1 py-0.2 rounded bg-sky-500/20 text-sky-400 font-medium">
+                  {reminders.length}
+                </span>
+              )}
+            </span>
+          ) : (
+            <span className="text-[10px] text-slate-400 dark:text-slate-500 truncate max-w-[115px]">
+              {vaultName || 'Local'}
+            </span>
+          )}
         </button>
 
         {!widgetsCollapsed && (

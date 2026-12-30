@@ -251,10 +251,14 @@ export function WeatherWidget() {
         };
       });
 
+      const currentTemp = Math.round(data.current.temperature_2m);
+      safeSetItem('notepaddy_weather_last_temp', String(currentTemp));
+      window.dispatchEvent(new CustomEvent('notepaddy:weather-temp', { detail: currentTemp }));
+
       setWeather({
         location: loc.name,
         current: {
-          temp: Math.round(data.current.temperature_2m),
+          temp: currentTemp,
           description: currentWeather.description,
           icon: currentWeather.icon,
         },

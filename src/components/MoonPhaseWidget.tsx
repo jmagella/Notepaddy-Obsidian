@@ -41,6 +41,18 @@ function getMoonInfo(date: Date = new Date()): MoonInfo {
   };
 }
 
+export function getMoonPhaseEmoji(date: Date = new Date()): string {
+  const { phase } = getMoonInfo(date);
+  if (phase < 0.03 || phase >= 0.97) return '🌑';
+  if (phase < 0.22) return '🌒';
+  if (phase < 0.28) return '🌓';
+  if (phase < 0.47) return '🌔';
+  if (phase < 0.53) return '🌕';
+  if (phase < 0.72) return '🌖';
+  if (phase < 0.78) return '🌗';
+  return '🌘';
+}
+
 function MoonSvg({ phase }: { phase: number }) {
   // Draw an accurate lit-side SVG moon disc (radius 12, center 14,14)
   const r = 11;

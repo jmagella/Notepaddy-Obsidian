@@ -72,6 +72,16 @@ function formatClock(d: Date): string {
   return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
+export function getCompactSunRange(): string {
+  const { lat, lon } = getCoordinates();
+  const { sunrise, sunset } = calculateSunTimes(new Date(), lat, lon);
+  const short = (d: Date) =>
+    d
+      .toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+      .replace(/\s?(AM|PM)$/i, '');
+  return `${short(sunrise)}–${short(sunset)}`;
+}
+
 export function SunTimesWidget() {
   const [coords, setCoords] = useState<{ lat: number; lon: number }>(() => getCoordinates());
   const [nowTick, setNowTick] = useState(() => Date.now());
