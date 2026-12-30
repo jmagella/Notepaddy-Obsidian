@@ -870,6 +870,44 @@ export function Editor({
     setShowPaperMenu(false);
   };
 
+  // Keep text below images, tables, code blocks, and embeds locked to the ruled notebook grid
+  useEffect(() => {
+    const container = contentRef.current;
+    if (!container) return;
+    const isLined = !isRawMode && (paperMode === 'lined-white' || paperMode === 'lined-dark');
+    const lh = editorFontSize === 'sm' ? 28 : editorFontSize === 'lg' ? 36 : 32;
+
+    const snapElements = () => {
+      const targets = container.querySelectorAll<HTMLElement>(
+        '.ProseMirror img, .ProseMirror pre, .ProseMirror table, .ProseMirror [data-obsidian-file]'
+      );
+      targets.forEach((el) => {
+        // Snap the nearest block wrapper (e.g. <p> containing an image, or the element itself)
+        const host = el.tagName === 'IMG' ? (el.closest('p') as HTMLElement | null) || el : el;
+        if (!isLined) {
+          host.style.marginBottom = '';
+          return;
+        }
+        host.style.marginBottom = '0px';
+        const h = Math.round(host.getBoundingClientRect().height);
+        if (h <= 0) return;
+        const rem = h % lh;
+        const pad = rem === 0 ? 0 : lh - rem;
+        host.style.marginBottom = `${pad}px`;
+      });
+    };
+
+    const raf = requestAnimationFrame(snapElements);
+    const onLoad = () => requestAnimationFrame(snapElements);
+    container.addEventListener('load', onLoad, true);
+    editor?.on('update', onLoad);
+    return () => {
+      cancelAnimationFrame(raf);
+      container.removeEventListener('load', onLoad, true);
+      editor?.off('update', onLoad);
+    };
+  }, [paperMode, editorFontSize, isRawMode, note.id, editor]);
+
   const toggleToolbar = () => {
     setShowToolbar((prev) => {
       const next = !prev;

@@ -302,7 +302,7 @@
       var(--nb-rule-color) calc(var(--nb-lh) - 1px),
       var(--nb-rule-color) var(--nb-lh)
     );
-  padding-top: var(--nb-lh) !important;
+  padding-top: calc(var(--nb-lh) + 7px) !important;
   padding-left: 62px !important;
   padding-right: 28px !important;
 }
@@ -322,8 +322,8 @@
 
 .editor-lined .ProseMirror p {
   line-height: var(--nb-lh) !important;
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
+  margin-top: 0;
+  margin-bottom: 0;
   min-height: var(--nb-lh);
 }
 
