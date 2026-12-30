@@ -170,7 +170,7 @@ export function SettingsModal({
         <div className="flex items-center justify-between px-3.5 py-2 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 shrink-0">
           <h2 className="text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
             <Settings size={14} className="text-sky-400" />
-            Notepaddy <span className="opacity-40 mx-0.5">&bull;</span> Settings
+            NotePatty <span className="opacity-40 mx-0.5">&bull;</span> Settings
           </h2>
           <button
             onClick={onClose}

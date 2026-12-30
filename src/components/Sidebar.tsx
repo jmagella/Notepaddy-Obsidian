@@ -676,7 +676,7 @@ export function Sidebar({
             </Tooltip>
             <FileText size={14} className="text-slate-500 dark:text-slate-400 shrink-0" />
             <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
-              Notepaddy <span className="opacity-40 mx-0.5">&bull;</span> Navigator
+              NotePatty
             </span>
           </div>
 

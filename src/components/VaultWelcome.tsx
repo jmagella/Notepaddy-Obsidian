@@ -43,7 +43,7 @@ export function VaultWelcome({
             <Sparkles size={24} />
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">Notepaddy for Obsidian</h1>
+            <h1 className="text-2xl font-bold tracking-tight">NotePatty for Obsidian</h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Local-first Obsidian Vault editor &bull; Zero servers required
             </p>
