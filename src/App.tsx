@@ -810,6 +810,20 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [vaultMode, vaultHandle, selectedNoteId, isFocusMode, isQuickSwitcherOpen]);
 
+  // Keep Workspace Tabs in sync with whichever item is currently active
+  useEffect(() => {
+    let active: WorkspaceTab | null = null;
+    if (selectedCanvasId) active = { kind: 'canvas', id: selectedCanvasId };
+    else if (selectedBaseId) active = { kind: 'base', id: selectedBaseId };
+    else if (selectedImageId) active = { kind: 'image', id: selectedImageId };
+    else if (selectedNoteId) active = { kind: 'note', id: selectedNoteId };
+    if (!active) return;
+    setOpenTabs((prev) => {
+      if (prev.some((t) => t.kind === active!.kind && t.id === active!.id)) return prev;
+      return [...prev.slice(-11), active!];
+    });
+  }, [selectedNoteId, selectedCanvasId, selectedBaseId, selectedImageId]);
+
   const handleUpdateNote = (id: string, updates: Partial<Note>) => {
     setNotes((prev) => {
       const otherPaths = new Set(
@@ -1140,20 +1154,6 @@ export default function App() {
   const selectedBase = vaultBases.find((b) => b.id === selectedBaseId);
   const selectedCanvas = vaultCanvases.find((c) => c.id === selectedCanvasId);
   const allTags = Array.from(new Set(notes.flatMap((n) => n.tags)));
-
-  // Keep Workspace Tabs in sync with whichever item is currently active
-  useEffect(() => {
-    let active: WorkspaceTab | null = null;
-    if (selectedCanvasId) active = { kind: 'canvas', id: selectedCanvasId };
-    else if (selectedBaseId) active = { kind: 'base', id: selectedBaseId };
-    else if (selectedImageId) active = { kind: 'image', id: selectedImageId };
-    else if (selectedNoteId) active = { kind: 'note', id: selectedNoteId };
-    if (!active) return;
-    setOpenTabs((prev) => {
-      if (prev.some((t) => t.kind === active!.kind && t.id === active!.id)) return prev;
-      return [...prev.slice(-11), active!];
-    });
-  }, [selectedNoteId, selectedCanvasId, selectedBaseId, selectedImageId]);
 
   const resolvedTabs: ResolvedWorkspaceTab[] = openTabs
     .map((tab): ResolvedWorkspaceTab | null => {
