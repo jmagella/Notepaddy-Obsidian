@@ -323,7 +323,9 @@
 .editor-lined .ProseMirror p {
   line-height: var(--nb-lh) !important;
   margin-top: 0;
-  margin-bottom: 0;
+  margin-bottom: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
   min-height: var(--nb-lh);
 }
 
@@ -332,28 +334,70 @@
 .editor-lined .ProseMirror h3 {
   line-height: var(--nb-lh) !important;
   margin-top: 0;
-  margin-bottom: 0;
+  margin-bottom: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
 }
 
 .editor-lined .ProseMirror ul,
 .editor-lined .ProseMirror ol {
   margin-top: 0;
-  margin-bottom: 0;
+  margin-bottom: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
 }
 
 .editor-lined .ProseMirror li,
 .editor-lined .ProseMirror li p {
   line-height: var(--nb-lh) !important;
-  margin-top: 0;
-  margin-bottom: 0;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+.editor-lined .ProseMirror ul[data-type="taskList"] li > label {
+  margin-top: 0 !important;
+  height: var(--nb-lh);
+  display: flex;
+  align-items: center;
 }
 
 .editor-lined .ProseMirror blockquote {
   line-height: var(--nb-lh) !important;
   margin-top: 0;
-  margin-bottom: var(--nb-lh);
-  padding-top: 0;
-  padding-bottom: 0;
+  margin-bottom: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+.editor-lined .ProseMirror blockquote p {
+  line-height: var(--nb-lh) !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.editor-lined .ProseMirror table {
+  margin-top: 0;
+  margin-bottom: 0 !important;
+  border-collapse: collapse;
+}
+
+.editor-lined .ProseMirror td,
+.editor-lined .ProseMirror th {
+  padding: 0 10px !important;
+  height: var(--nb-lh) !important;
+  line-height: calc(var(--nb-lh) - 1px) !important;
+  box-sizing: border-box !important;
+  vertical-align: middle !important;
+}
+
+.editor-lined .ProseMirror td p,
+.editor-lined .ProseMirror th p {
+  line-height: calc(var(--nb-lh) - 1px) !important;
+  min-height: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
 }
 
 .ProseMirror li p {
