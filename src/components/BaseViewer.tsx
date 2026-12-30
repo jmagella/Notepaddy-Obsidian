@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { VaultBase, VaultFile } from '../types';
-import { Table, Search, FileCode2, FileText, Image as ImageIcon, File, X, ChevronLeft } from 'lucide-react';
+import { Table, Search, FileCode2, FileText, Image as ImageIcon, File, X, ChevronLeft, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 
 interface BaseViewerProps {
@@ -8,6 +8,7 @@ interface BaseViewerProps {
   vaultFiles: VaultFile[];
   onOpenFile: (file: VaultFile) => void;
   onReadTextFile?: (filePath: string) => Promise<string | null>;
+  onDelete?: () => void;
   isMobile?: boolean;
   onBack?: () => void;
 }
@@ -17,6 +18,7 @@ export function BaseViewer({
   vaultFiles,
   onOpenFile,
   onReadTextFile,
+  onDelete,
   isMobile = false,
   onBack,
 }: BaseViewerProps) {
@@ -82,13 +84,24 @@ export function BaseViewer({
           </span>
         </div>
 
-        <button
-          onClick={() => setShowRaw(!showRaw)}
-          className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 hover:opacity-90 text-[11px] font-medium text-slate-800 dark:text-slate-100 flex items-center gap-1"
-        >
-          <FileCode2 size={12} />
-          {showRaw ? 'Table View' : 'YAML'}
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setShowRaw(!showRaw)}
+            className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 hover:opacity-90 text-[11px] font-medium text-slate-800 dark:text-slate-100 flex items-center gap-1"
+          >
+            <FileCode2 size={12} />
+            {showRaw ? 'Table View' : 'YAML'}
+          </button>
+          {onDelete && (
+            <button
+              onClick={onDelete}
+              className="p-1 rounded hover:bg-red-500/15 text-slate-400 hover:text-red-400 transition-colors"
+              title="Delete Base file"
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Filter Bar */}

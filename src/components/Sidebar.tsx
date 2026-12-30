@@ -109,10 +109,12 @@ interface SidebarProps {
   vaultBases: VaultBase[];
   selectedBaseId: string | null;
   onSelectBase: (id: string) => void;
+  onDeleteBase: (id: string) => void;
   vaultCanvases: VaultCanvas[];
   selectedCanvasId: string | null;
   onSelectCanvas: (id: string) => void;
   onCreateCanvas: () => void;
+  onDeleteCanvas: (id: string) => void;
   searchInputRef?: RefObject<HTMLInputElement | null>;
   searchQuery: string;
   onSearchChange: (query: string) => void;
@@ -173,10 +175,12 @@ export function Sidebar({
   vaultBases,
   selectedBaseId,
   onSelectBase,
+  onDeleteBase,
   vaultCanvases,
   selectedCanvasId,
   onSelectCanvas,
   onCreateCanvas,
+  onDeleteCanvas,
   searchInputRef,
   searchQuery,
   onSearchChange,
@@ -1207,11 +1211,13 @@ export function Sidebar({
                       .map((base) => {
                         const isSelected = selectedBaseId === base.id;
                         return (
-                          <button
+                          <div
                             key={base.id}
                             onClick={() => onSelectBase(base.id)}
+                            role="button"
+                            tabIndex={0}
                             className={cn(
-                              'w-full text-left px-2.5 py-2 rounded-lg transition-all flex items-center justify-between gap-2 bg-slate-50/80 dark:bg-[#181b20]',
+                              'group w-full text-left px-2.5 py-2 rounded-lg transition-all flex items-center justify-between gap-2 bg-slate-50/80 dark:bg-[#181b20] cursor-pointer',
                               isSelected
                                 ? 'border-2 border-slate-500 dark:border-slate-300 shadow-sm'
                                 : 'border border-slate-200/80 dark:border-slate-700/70 hover:border-slate-300 dark:hover:border-slate-600'
@@ -1226,10 +1232,23 @@ export function Sidebar({
                                 {format(base.lastModified, 'MMM d, yyyy')}
                               </div>
                             </div>
-                            <span className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[9px] font-mono text-slate-600 dark:text-slate-300 shrink-0">
-                              BASE
-                            </span>
-                          </button>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDeleteBase(base.id);
+                                }}
+                                className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/15 opacity-0 group-hover:opacity-100 transition-opacity"
+                                title="Delete Base"
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                              <span className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[9px] font-mono text-slate-600 dark:text-slate-300">
+                                BASE
+                              </span>
+                            </div>
+                          </div>
                         );
                       })}
                     {vaultCanvases
@@ -1237,11 +1256,13 @@ export function Sidebar({
                       .map((canvas) => {
                         const isSelected = selectedCanvasId === canvas.id;
                         return (
-                          <button
+                          <div
                             key={canvas.id}
                             onClick={() => onSelectCanvas(canvas.id)}
+                            role="button"
+                            tabIndex={0}
                             className={cn(
-                              'w-full text-left px-2.5 py-2 rounded-lg transition-all flex items-center justify-between gap-2 bg-slate-50/80 dark:bg-[#181b20]',
+                              'group w-full text-left px-2.5 py-2 rounded-lg transition-all flex items-center justify-between gap-2 bg-slate-50/80 dark:bg-[#181b20] cursor-pointer',
                               isSelected
                                 ? 'border-2 border-slate-500 dark:border-slate-300 shadow-sm'
                                 : 'border border-slate-200/80 dark:border-slate-700/70 hover:border-slate-300 dark:hover:border-slate-600'
@@ -1256,10 +1277,23 @@ export function Sidebar({
                                 {format(canvas.lastModified, 'MMM d, yyyy')}
                               </div>
                             </div>
-                            <span className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[9px] font-mono text-slate-600 dark:text-slate-300 shrink-0">
-                              CANVAS
-                            </span>
-                          </button>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDeleteCanvas(canvas.id);
+                                }}
+                                className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/15 opacity-0 group-hover:opacity-100 transition-opacity"
+                                title="Delete Canvas"
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                              <span className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[9px] font-mono text-slate-600 dark:text-slate-300">
+                                CANVAS
+                              </span>
+                            </div>
+                          </div>
                         );
                       })}
                   </div>

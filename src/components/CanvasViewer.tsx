@@ -63,6 +63,7 @@ interface CanvasViewerProps {
   imageMap?: Map<string, string>;
   onOpenFilePath?: (filePath: string) => void;
   onSaveCanvas?: (canvasId: string, newRawJson: string) => void;
+  onDelete?: () => void;
   isMobile?: boolean;
   onBack?: () => void;
 }
@@ -122,6 +123,7 @@ export function CanvasViewer({
   imageMap,
   onOpenFilePath,
   onSaveCanvas,
+  onDelete,
   isMobile = false,
   onBack,
 }: CanvasViewerProps) {
@@ -524,6 +526,15 @@ export function CanvasViewer({
             <FileCode2 size={12} />
             {showRaw ? 'Apply & View' : 'JSON'}
           </button>
+          {onDelete && (
+            <button
+              onClick={onDelete}
+              className="p-1 rounded hover:bg-red-500/15 text-slate-400 hover:text-red-400 transition-colors"
+              title="Delete Canvas file"
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
         </div>
       </div>
 

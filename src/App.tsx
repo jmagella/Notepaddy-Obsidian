@@ -605,6 +605,50 @@ export default function App() {
     }
   };
 
+  const handleDeleteBase = async (baseId: string) => {
+    const target = vaultBases.find((b) => b.id === baseId);
+    if (!target) return;
+    if (!window.confirm(`Permanently delete "${target.filePath}" from your vault?`)) return;
+
+    if (vaultMode === 'fs-access' && vaultHandle) {
+      try {
+        await deleteNoteFromVault(vaultHandle, target.filePath);
+        setLastSynced(Date.now());
+      } catch (err) {
+        console.error('Failed to delete base from vault:', err);
+        showToast(`Failed to delete ${target.filePath}`);
+        return;
+      }
+    }
+
+    setVaultBases((prev) => prev.filter((b) => b.id !== baseId));
+    setVaultFiles((prev) => prev.filter((f) => f.filePath !== target.filePath));
+    if (selectedBaseId === baseId) setSelectedBaseId(null);
+    showToast(`Deleted ${target.filePath}`);
+  };
+
+  const handleDeleteCanvas = async (canvasId: string) => {
+    const target = vaultCanvases.find((c) => c.id === canvasId);
+    if (!target) return;
+    if (!window.confirm(`Permanently delete "${target.filePath}" from your vault?`)) return;
+
+    if (vaultMode === 'fs-access' && vaultHandle) {
+      try {
+        await deleteNoteFromVault(vaultHandle, target.filePath);
+        setLastSynced(Date.now());
+      } catch (err) {
+        console.error('Failed to delete canvas from vault:', err);
+        showToast(`Failed to delete ${target.filePath}`);
+        return;
+      }
+    }
+
+    setVaultCanvases((prev) => prev.filter((c) => c.id !== canvasId));
+    setVaultFiles((prev) => prev.filter((f) => f.filePath !== target.filePath));
+    if (selectedCanvasId === canvasId) setSelectedCanvasId(null);
+    showToast(`Deleted ${target.filePath}`);
+  };
+
   const handleUseBrowserStorage = () => {
     const savedNotes = safeGetItem(LOCAL_NOTES_KEY);
     const savedReminders = safeGetItem(LOCAL_REMINDERS_KEY);
@@ -1196,6 +1240,8 @@ export default function App() {
             onRefreshVault={handleRefreshVault}
             onOpenDailyNote={handleOpenDailyNote}
             onCreateCanvas={handleCreateCanvas}
+            onDeleteBase={handleDeleteBase}
+            onDeleteCanvas={handleDeleteCanvas}
             onToggleGraphView={() => setIsGraphViewOpen((v) => !v)}
             templates={templates}
             onCreateFromTemplate={handleCreateFromTemplate}
@@ -1257,6 +1303,7 @@ export default function App() {
                 notes={notes}
                 imageMap={imageMap}
                 onSaveCanvas={handleSaveCanvas}
+                onDelete={() => handleDeleteCanvas(selectedCanvas.id)}
                 onOpenFilePath={(filePath) => {
                   const lower = filePath.toLowerCase();
                   const noteMatch = notes.find(
@@ -1289,6 +1336,7 @@ export default function App() {
               <BaseViewer
                 base={selectedBase}
                 vaultFiles={vaultFiles}
+                onDelete={() => handleDeleteBase(selectedBase.id)}
                 onOpenFile={(file) => {
                   const ext = file.ext.toLowerCase();
                   if (ext === 'md') {
