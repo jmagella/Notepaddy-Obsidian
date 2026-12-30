@@ -865,47 +865,101 @@ export function Editor({
     setShowPaperMenu(false);
   };
 
-  // Lock every top-level block in .ProseMirror onto the exact ruled notebook grid,
-  // even below arbitrary-height images, tables, code blocks, or file embeds.
+  // Lock every top-level block and inline image in .ProseMirror onto the exact ruled notebook grid,
+  // snapping text cleanly line-by-line even while actively resizing images or embeds.
   useEffect(() => {
     const container = contentRef.current;
     if (!container) return;
     const isLined = !isRawMode && (paperMode === 'lined-white' || paperMode === 'lined-dark');
     const lh = editorFontSize === 'sm' ? 28 : editorFontSize === 'lg' ? 36 : 32;
 
+    let rafId = 0;
+    let isSnapping = false;
+
     const snapBlocks = () => {
+      if (isSnapping) return;
       const pm = container.querySelector<HTMLElement>('.ProseMirror');
       if (!pm) return;
-      const children = Array.from(pm.children) as HTMLElement[];
-      // Clear previous snap margins first so measurements reflect natural layout
-      children.forEach((child) => {
-        child.style.marginTop = '';
-      });
-      if (!isLined) return;
+      isSnapping = true;
+      try {
+        const children = Array.from(pm.children) as HTMLElement[];
+        const nodeViews = Array.from(pm.querySelectorAll<HTMLElement>('[data-node-view-wrapper]'));
 
-      const baseTop = pm.getBoundingClientRect().top;
-      for (const child of children) {
-        const relTop = Math.round(child.getBoundingClientRect().top - baseTop);
-        const rem = ((relTop % lh) + lh) % lh;
-        if (rem !== 0) {
-          child.style.marginTop = `${lh - rem}px`;
+        // Clear previous snap margins so measurements reflect natural flow
+        children.forEach((child) => {
+          child.style.marginTop = '';
+        });
+        nodeViews.forEach((nv) => {
+          nv.style.marginBottom = '';
+        });
+
+        if (!isLined) return;
+
+        // 1. Snap inline image wrappers to an exact multiple of lh (handles text after <br> in same <p>)
+        nodeViews.forEach((nv) => {
+          const h = Math.ceil(nv.getBoundingClientRect().height);
+          if (h <= 0) return;
+          const rem = h % lh;
+          if (rem !== 0) {
+            nv.style.marginBottom = `${lh - rem}px`;
+          }
+        });
+
+        // 2. Snap every top-level block's Y offset relative to .ProseMirror top to an exact multiple of lh
+        const baseTop = pm.getBoundingClientRect().top;
+        for (const child of children) {
+          const relTop = Math.round(child.getBoundingClientRect().top - baseTop);
+          const rem = ((relTop % lh) + lh) % lh;
+          if (rem !== 0) {
+            child.style.marginTop = `${lh - rem}px`;
+          }
         }
+      } finally {
+        isSnapping = false;
       }
     };
 
-    const scheduleSnap = () => requestAnimationFrame(snapBlocks);
-    scheduleSnap();
-    const timer = setTimeout(snapBlocks, 120);
+    const scheduleSnap = () => {
+      if (isSnapping) return;
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(snapBlocks);
+    };
 
     const ro = new ResizeObserver(scheduleSnap);
+    const observeAll = () => {
+      ro.disconnect();
+      const pm = container.querySelector<HTMLElement>('.ProseMirror');
+      if (!pm) return;
+      ro.observe(pm);
+      pm.querySelectorAll<HTMLElement>('img, [data-node-view-wrapper], pre, table, [data-obsidian-file]').forEach(
+        (el) => ro.observe(el)
+      );
+    };
+
+    observeAll();
+    snapBlocks();
+    const timer = setTimeout(() => {
+      observeAll();
+      snapBlocks();
+    }, 150);
+
+    const mo = new MutationObserver(() => {
+      if (isSnapping) return;
+      observeAll();
+      scheduleSnap();
+    });
     const pm = container.querySelector<HTMLElement>('.ProseMirror');
-    if (pm) ro.observe(pm);
+    if (pm) {
+      mo.observe(pm, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'width'] });
+    }
 
     container.addEventListener('load', scheduleSnap, true);
     editor?.on('update', scheduleSnap);
     return () => {
+      cancelAnimationFrame(rafId);
       clearTimeout(timer);
       ro.disconnect();
+      mo.disconnect();
       container.removeEventListener('load', scheduleSnap, true);
       editor?.off('update', scheduleSnap);
     };
