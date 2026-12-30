@@ -1693,34 +1693,34 @@ export function Sidebar({
               </div>
             );
           })()}
-
-          {/* Tag Quick-Filter Pills (like the mockup) */}
-          {allTags.length > 0 && (
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 flex flex-wrap gap-1.5">
-              {allTags.map((tag, idx) => {
-                const dotColor = TAG_DOT_COLORS[idx % TAG_DOT_COLORS.length];
-                const isActive = activeTagFilter === tag;
-                return (
-                  <button
-                    key={tag}
-                    onClick={() => setActiveTagFilter(isActive ? null : tag)}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors',
-                      isActive
-                        ? 'bg-sky-500/20 border-sky-400 text-sky-900 dark:text-white'
-                        : 'bg-slate-100 dark:bg-[#1a1e24] border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
-                    )}
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: dotColor }} />
-                    {tag}
-                  </button>
-                );
-              })}
-            </div>
-          )}
             </>
           )}
         </div>
+
+        {/* Pinned Bottom Tag Quick-Filter Bar with Divider */}
+        {view !== 'images' && allTags.length > 0 && (
+          <div className="shrink-0 px-2.5 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-[#0e1116]/60 flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+            {allTags.map((tag, idx) => {
+              const dotColor = TAG_DOT_COLORS[idx % TAG_DOT_COLORS.length];
+              const isActive = activeTagFilter === tag;
+              return (
+                <button
+                  key={tag}
+                  onClick={() => setActiveTagFilter(isActive ? null : tag)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors',
+                    isActive
+                      ? 'bg-sky-500/20 border-sky-400 text-sky-900 dark:text-white'
+                      : 'bg-slate-100 dark:bg-[#1a1e24] border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-500'
+                  )}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: dotColor }} />
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* BOTTOM FLOATING CARD: Collapsible Widgets & Reminders */}
