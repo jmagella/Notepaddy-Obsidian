@@ -38,6 +38,7 @@ import {
   Trash2,
   RotateCcw,
   FilePlus2,
+  Maximize2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { cn } from '../utils';
@@ -86,6 +87,24 @@ function getSearchSnippet(html: string, query: string): { before: string; match:
     match: plain.slice(idx, idx + q.length),
     after: plain.slice(idx + q.length, end) + (end < plain.length ? '…' : ''),
   };
+}
+
+function extractFirstImageUrl(html: string, imageMap?: Map<string, string>): string | null {
+  if (!html) return null;
+  const imgMatch = html.match(/<img[^>]*>/i);
+  if (!imgMatch) return null;
+  const tag = imgMatch[0];
+  const obsMatch = tag.match(/data-obsidian-src="([^"]+)"/i);
+  if (obsMatch && imageMap) {
+    const key = obsMatch[1].replace(/\\/g, '/').trim().toLowerCase();
+    const resolved = imageMap.get(key) || imageMap.get(key.split('/').pop() || '');
+    if (resolved) return resolved;
+  }
+  const srcMatch = tag.match(/\bsrc="([^"]+)"/i);
+  if (srcMatch && srcMatch[1] && !srcMatch[1].startsWith('data:image/svg+xml')) {
+    return srcMatch[1];
+  }
+  return null;
 }
 
 interface SidebarProps {
@@ -146,6 +165,10 @@ interface SidebarProps {
   onRefreshVault: () => void;
   onOpenDailyNote: () => void;
   onToggleGraphView: () => void;
+  onOpenQuickSwitcher?: () => void;
+  onToggleFocusMode?: () => void;
+  isFocusMode?: boolean;
+  imageMap?: Map<string, string>;
   templates: NoteTemplate[];
   onCreateFromTemplate: (template: NoteTemplate) => void;
   isGraphViewOpen?: boolean;
@@ -211,6 +234,10 @@ export function Sidebar({
   onRefreshVault,
   onOpenDailyNote,
   onToggleGraphView,
+  onOpenQuickSwitcher,
+  onToggleFocusMode,
+  isFocusMode = false,
+  imageMap,
   templates,
   onCreateFromTemplate,
   isGraphViewOpen = false,
@@ -253,6 +280,9 @@ export function Sidebar({
   const [showMoveSubmenu, setShowMoveSubmenu] = useState(false);
   const [widgetsCollapsed, setWidgetsCollapsed] = useState<boolean>(
     () => safeGetItem('notepaddy_widgets_collapsed') === 'true'
+  );
+  const [listDensity, setListDensity] = useState<'card' | 'compact'>(
+    () => (safeGetItem('notepaddy_list_density') === 'compact' ? 'compact' : 'card')
   );
   const [nowTick, setNowTick] = useState(() => Date.now());
   const navMenuRef = useRef<HTMLDivElement>(null);
@@ -503,32 +533,105 @@ export function Sidebar({
     return (
       <div
         className={cn(
-          'w-12 h-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 flex flex-col items-center py-3 gap-3 transition-colors duration-300 shrink-0 overflow-hidden',
+          'w-12 h-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 flex flex-col items-center py-2.5 gap-1.5 transition-colors duration-300 shrink-0 overflow-hidden',
           isMobile ? 'rounded-none border-none' : 'rounded-xl shadow-md'
         )}
       >
         <Tooltip content="Expand Navigator" position="right">
           <button
             onClick={onToggleCollapse}
-            className="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors rounded-lg"
+            className="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors rounded-lg"
           >
-            <ChevronRight size={18} />
+            <ChevronRight size={17} />
           </button>
         </Tooltip>
-        <button
-          onClick={onAddNote}
-          className="p-2 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 rounded-lg hover:opacity-90 transition-opacity shadow-sm"
-          title="New Note"
-        >
-          <Plus size={18} />
-        </button>
+
+        <div className="w-6 h-px bg-slate-200 dark:bg-slate-800 my-0.5" />
+
+        {onOpenQuickSwitcher && (
+          <Tooltip content="Quick Switcher (Ctrl+K)" position="right">
+            <button
+              onClick={onOpenQuickSwitcher}
+              className="p-2 text-slate-500 hover:text-sky-400 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors rounded-lg"
+            >
+              <Search size={16} />
+            </button>
+          </Tooltip>
+        )}
+
+        <Tooltip content="New Note" position="right">
+          <button
+            onClick={onAddNote}
+            className="p-2 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 rounded-lg hover:opacity-90 transition-opacity shadow-sm my-0.5"
+          >
+            <Plus size={16} />
+          </button>
+        </Tooltip>
+
+        <Tooltip content="Today's Daily Note" position="right">
+          <button
+            onClick={onOpenDailyNote}
+            className="p-2 text-slate-500 hover:text-emerald-400 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors rounded-lg"
+          >
+            <CalendarCheck size={16} />
+          </button>
+        </Tooltip>
+
+        <Tooltip content="New Canvas" position="right">
+          <button
+            onClick={onCreateCanvas}
+            className="p-2 text-slate-500 hover:text-amber-400 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors rounded-lg"
+          >
+            <LayoutDashboard size={16} />
+          </button>
+        </Tooltip>
+
+        <Tooltip content="Graph View" position="right">
+          <button
+            onClick={onToggleGraphView}
+            className={cn(
+              'p-2 transition-colors rounded-lg',
+              isGraphViewOpen
+                ? 'bg-sky-500/20 text-sky-400'
+                : 'text-slate-500 hover:text-violet-400 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+            )}
+          >
+            <Network size={16} />
+          </button>
+        </Tooltip>
+
+        {onToggleFocusMode && (
+          <Tooltip content="Focus Mode (Ctrl+Shift+F)" position="right">
+            <button
+              onClick={onToggleFocusMode}
+              className={cn(
+                'p-2 transition-colors rounded-lg',
+                isFocusMode
+                  ? 'bg-sky-500/20 text-sky-400'
+                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
+              )}
+            >
+              <Maximize2 size={15} />
+            </button>
+          </Tooltip>
+        )}
+
         <div className="flex-1" />
+
+        <Tooltip content="Switch Vault" position="right">
+          <button
+            onClick={onOpenVault}
+            className="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors rounded-lg"
+          >
+            <FolderOpen size={16} />
+          </button>
+        </Tooltip>
         <Tooltip content="Settings" position="right">
           <button
             onClick={onOpenSettings}
-            className="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors rounded-lg"
+            className="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors rounded-lg"
           >
-            <Settings size={18} />
+            <Settings size={16} />
           </button>
         </Tooltip>
       </div>
@@ -857,6 +960,34 @@ export function Sidebar({
                     ))}
                   </div>
                 </div>
+                <div className="h-px bg-slate-200 dark:bg-slate-700" />
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1 mb-1">List Density</div>
+                  <div className="grid grid-cols-2 gap-1">
+                    {(
+                      [
+                        ['card', 'Cards'],
+                        ['compact', 'Compact'],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        onClick={() => {
+                          setListDensity(id);
+                          safeSetItem('notepaddy_list_density', id);
+                        }}
+                        className={cn(
+                          'px-2 py-1 rounded-md text-left transition-colors',
+                          listDensity === id
+                            ? 'bg-sky-500/20 text-sky-600 dark:text-sky-300 font-medium'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -1019,7 +1150,7 @@ export function Sidebar({
               )}
 
               {!isCollapsedGroup && (
-              <div className="space-y-1.5">
+              <div className={listDensity === 'compact' ? 'space-y-0.5' : 'space-y-1.5'}>
                 {groupNotes.length === 0 && isFolderGroup && (
                   <div className="text-[10px] text-slate-400 dark:text-slate-500 italic px-2 py-1">
                     Drag a note here to move into {groupName}
@@ -1029,6 +1160,71 @@ export function Sidebar({
                   const hasColor = note.color && note.color !== 'default';
                   const isSelected = selectedNoteId === note.id;
                   const isBordered = noteStyle === 'bordered';
+                  const thumbUrl = listDensity === 'card' ? extractFirstImageUrl(note.content, imageMap) : null;
+
+                  if (listDensity === 'compact') {
+                    return (
+                      <div
+                        key={note.id}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData('text/plain', note.id);
+                          setDraggedNoteId(note.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedNoteId(null);
+                          setDragOverPinId(null);
+                          setDragOverFolder(null);
+                        }}
+                        onDragOver={(e) => {
+                          if (groupName === 'Pinned' && draggedNoteId && draggedNoteId !== note.id) {
+                            e.preventDefault();
+                            setDragOverPinId(note.id);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverPinId === note.id) setDragOverPinId(null);
+                        }}
+                        onDrop={(e) => {
+                          if (groupName === 'Pinned') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const sourceId = e.dataTransfer.getData('text/plain');
+                            setDragOverPinId(null);
+                            setDraggedNoteId(null);
+                            if (sourceId && sourceId !== note.id) {
+                              reorderPinnedNotes(sourceId, note.id);
+                            }
+                          }
+                        }}
+                        onClick={() => onSelectNote(note.id)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          setShowMoveSubmenu(false);
+                          setNoteMenu({ noteId: note.id, x: e.clientX, y: e.clientY });
+                        }}
+                        className={cn(
+                          'w-full text-left px-2 py-1 rounded-md transition-all cursor-pointer flex items-center justify-between gap-2 text-xs group',
+                          isSelected
+                            ? 'bg-sky-500/15 text-slate-900 dark:text-white font-medium border border-sky-400/50'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 border border-transparent',
+                          dragOverPinId === note.id && 'ring-1 ring-sky-400',
+                          draggedNoteId === note.id && 'opacity-50'
+                        )}
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: hasColor ? note.color : '#64748b' }}
+                          />
+                          <span className="truncate">{note.title || 'Untitled Note'}</span>
+                        </div>
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0">
+                          {format(note.updatedAt, 'MMM d')}
+                        </span>
+                      </div>
+                    );
+                  }
 
                   return (
                     <div
@@ -1140,6 +1336,14 @@ export function Sidebar({
                           );
                         })()}
                       </div>
+
+                      {thumbUrl && (
+                        <img
+                          src={thumbUrl}
+                          alt=""
+                          className="relative z-10 w-9 h-9 rounded-md object-cover shrink-0 border border-slate-300/60 dark:border-white/10 bg-black/20"
+                        />
+                      )}
 
                       {/* Left-click quick menu trigger on hover */}
                       <button

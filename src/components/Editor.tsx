@@ -119,6 +119,7 @@ interface EditorProps {
   editorFont?: 'sans' | 'serif' | 'mono';
   editorFontSize?: 'sm' | 'md' | 'lg';
   editorWidth?: 'full' | 'prose';
+  isFocusMode?: boolean;
   isMobile?: boolean;
   onBack?: () => void;
 }
@@ -151,6 +152,7 @@ export function Editor({
   editorFont = 'sans',
   editorFontSize = 'md',
   editorWidth = 'full',
+  isFocusMode = false,
   isMobile = false,
   onBack,
 }: EditorProps) {
@@ -171,6 +173,7 @@ export function Editor({
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const [hoveredCodePre, setHoveredCodePre] = useState<{ top: number; right: number; text: string } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [selectionBar, setSelectionBar] = useState<{ top: number; left: number } | null>(null);
   const [wikiSuggest, setWikiSuggest] = useState<{
     query: string;
     from: number;
@@ -792,6 +795,43 @@ export function Editor({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [editor, note.isTrashed, isRawMode]);
 
+  // Floating selection bubble toolbar positioning
+  useEffect(() => {
+    if (!editor || note.isTrashed || isRawMode) {
+      setSelectionBar(null);
+      return;
+    }
+    const updateBubble = () => {
+      const { empty } = editor.state.selection;
+      if (empty || (editor.state.selection as any).node) {
+        setSelectionBar(null);
+        return;
+      }
+      const domSel = window.getSelection();
+      if (!domSel || domSel.rangeCount === 0 || !contentRef.current) {
+        setSelectionBar(null);
+        return;
+      }
+      const rect = domSel.getRangeAt(0).getBoundingClientRect();
+      if (!rect || (rect.width === 0 && rect.height === 0)) {
+        setSelectionBar(null);
+        return;
+      }
+      const containerRect = contentRef.current.getBoundingClientRect();
+      const top = Math.max(44, rect.top - containerRect.top + contentRef.current.scrollTop);
+      const rawLeft = rect.left - containerRect.left + rect.width / 2;
+      const left = Math.min(Math.max(120, rawLeft), Math.max(120, containerRect.width - 120));
+      setSelectionBar({ top, left });
+    };
+    const clearBubble = () => setSelectionBar(null);
+    editor.on('selectionUpdate', updateBubble);
+    editor.on('blur', clearBubble);
+    return () => {
+      editor.off('selectionUpdate', updateBubble);
+      editor.off('blur', clearBubble);
+    };
+  }, [editor, note.isTrashed, isRawMode]);
+
   const insertWikilinkSuggestion = (targetTitle: string) => {
     if (!editor || !wikiSuggest) return;
     const safeTitle = targetTitle.replace(/"/g, '&quot;');
@@ -868,7 +908,7 @@ export function Editor({
       )}
 
       {/* TOP FLOATING BAR: Toggleable Formatting Toolbar (shown when Aa is active) */}
-      {!note.isTrashed && showToolbar && !isRawMode && (
+      {!note.isTrashed && showToolbar && !isRawMode && !isFocusMode && (
         <div
           className={cn(
             'no-print bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 shrink-0 transition-colors duration-300',
@@ -1567,6 +1607,89 @@ export function Editor({
               {copiedCode ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
               {copiedCode ? 'Copied' : 'Copy'}
             </button>
+          )}
+          {selectionBar && editor && !isRawMode && !note.isTrashed && (
+            <div
+              style={{ top: selectionBar.top, left: selectionBar.left }}
+              onMouseDown={(e) => e.preventDefault()}
+              className="no-print absolute z-40 -translate-x-1/2 -translate-y-full -mt-2 flex items-center gap-0.5 bg-slate-900/95 border border-slate-700 rounded-xl px-1.5 py-1 shadow-2xl"
+            >
+              <button
+                type="button"
+                onClick={() => editor.chain().focus().toggleBold().run()}
+                className={cn(
+                  'p-1.5 rounded-lg transition-colors',
+                  editor.isActive('bold') ? 'bg-sky-500/25 text-sky-300' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                )}
+                title="Bold"
+              >
+                <Bold size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => editor.chain().focus().toggleItalic().run()}
+                className={cn(
+                  'p-1.5 rounded-lg transition-colors',
+                  editor.isActive('italic') ? 'bg-sky-500/25 text-sky-300' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                )}
+                title="Italic"
+              >
+                <Italic size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+                className={cn(
+                  'p-1.5 rounded-lg transition-colors',
+                  editor.isActive('heading', { level: 2 }) ? 'bg-sky-500/25 text-sky-300' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                )}
+                title="Heading 2"
+              >
+                <Heading2 size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => editor.chain().focus().toggleBulletList().run()}
+                className={cn(
+                  'p-1.5 rounded-lg transition-colors',
+                  editor.isActive('bulletList') ? 'bg-sky-500/25 text-sky-300' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                )}
+                title="Bullet List"
+              >
+                <List size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => editor.chain().focus().toggleBlockquote().run()}
+                className={cn(
+                  'p-1.5 rounded-lg transition-colors',
+                  editor.isActive('blockquote') ? 'bg-sky-500/25 text-sky-300' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                )}
+                title="Quote"
+              >
+                <Quote size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+                className={cn(
+                  'p-1.5 rounded-lg transition-colors',
+                  editor.isActive('codeBlock') ? 'bg-sky-500/25 text-sky-300' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                )}
+                title="Code Block"
+              >
+                <Code size={13} />
+              </button>
+              <div className="w-px h-3.5 bg-slate-700 mx-0.5" />
+              <button
+                type="button"
+                onClick={() => editor.chain().focus().unsetAllMarks().setParagraph().run()}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+                title="Clear Formatting"
+              >
+                <Trash2 size={12} />
+              </button>
+            </div>
           )}
           {wikiSuggest && wikiMatches.length > 0 && !isRawMode && (
             <div

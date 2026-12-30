@@ -7,6 +7,8 @@ import { CanvasViewer } from './components/CanvasViewer';
 import { GraphView } from './components/GraphView';
 import { SettingsModal } from './components/SettingsModal';
 import { VaultWelcome } from './components/VaultWelcome';
+import { QuickSwitcherModal, type QuickSwitcherCommand } from './components/QuickSwitcherModal';
+import { WorkspaceTabs, type WorkspaceTab, type ResolvedWorkspaceTab } from './components/WorkspaceTabs';
 import {
   pickVaultDirectory,
   loadSavedVaultHandle,
@@ -126,6 +128,9 @@ export default function App() {
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [splitNoteId, setSplitNoteId] = useState<string | null>(null);
   const [isGraphViewOpen, setIsGraphViewOpen] = useState(false);
+  const [openTabs, setOpenTabs] = useState<WorkspaceTab[]>([]);
+  const [isQuickSwitcherOpen, setIsQuickSwitcherOpen] = useState(false);
+  const [isFocusMode, setIsFocusMode] = useState(false);
   const [sortBy, setSortBy] = useState<'dateDesc' | 'dateAsc' | 'title' | 'color'>('dateDesc');
   const [groupBy, setGroupBy] = useState<'none' | 'color' | 'tag' | 'folder'>('folder');
 
@@ -759,20 +764,24 @@ export default function App() {
     return () => window.removeEventListener('focus', onFocus);
   }, [vaultMode, vaultHandle]);
 
-  // Global keyboard shortcuts: Ctrl/Cmd+K (search), Ctrl/Cmd+S (save now)
+  // Global keyboard shortcuts: Ctrl/Cmd+K or O (Quick Switcher), Ctrl+Shift+F (Focus Mode), Esc (Exit Focus), Ctrl/Cmd+S (save now)
   useEffect(() => {
     const onKeyDown = async (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isFocusMode && !isQuickSwitcherOpen) {
+        setIsFocusMode(false);
+        return;
+      }
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
 
-      if (e.key.toLowerCase() === 'k') {
+      const key = e.key.toLowerCase();
+      if (key === 'k' || key === 'o') {
         e.preventDefault();
-        setIsSidebarCollapsed(false);
-        setTimeout(() => {
-          searchInputRef.current?.focus();
-          searchInputRef.current?.select();
-        }, 20);
-      } else if (e.key.toLowerCase() === 's') {
+        setIsQuickSwitcherOpen((v) => !v);
+      } else if (key === 'f' && e.shiftKey) {
+        e.preventDefault();
+        setIsFocusMode((v) => !v);
+      } else if (key === 's') {
         e.preventDefault();
         if (vaultMode === 'fs-access' && vaultHandle && selectedNoteId) {
           if (saveTimeoutRef.current[selectedNoteId]) {
@@ -799,7 +808,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [vaultMode, vaultHandle, selectedNoteId]);
+  }, [vaultMode, vaultHandle, selectedNoteId, isFocusMode, isQuickSwitcherOpen]);
 
   const handleUpdateNote = (id: string, updates: Partial<Note>) => {
     setNotes((prev) => {
@@ -1132,6 +1141,92 @@ export default function App() {
   const selectedCanvas = vaultCanvases.find((c) => c.id === selectedCanvasId);
   const allTags = Array.from(new Set(notes.flatMap((n) => n.tags)));
 
+  // Keep Workspace Tabs in sync with whichever item is currently active
+  useEffect(() => {
+    let active: WorkspaceTab | null = null;
+    if (selectedCanvasId) active = { kind: 'canvas', id: selectedCanvasId };
+    else if (selectedBaseId) active = { kind: 'base', id: selectedBaseId };
+    else if (selectedImageId) active = { kind: 'image', id: selectedImageId };
+    else if (selectedNoteId) active = { kind: 'note', id: selectedNoteId };
+    if (!active) return;
+    setOpenTabs((prev) => {
+      if (prev.some((t) => t.kind === active!.kind && t.id === active!.id)) return prev;
+      return [...prev.slice(-11), active!];
+    });
+  }, [selectedNoteId, selectedCanvasId, selectedBaseId, selectedImageId]);
+
+  const resolvedTabs: ResolvedWorkspaceTab[] = openTabs
+    .map((tab): ResolvedWorkspaceTab | null => {
+      if (tab.kind === 'note') {
+        const n = notes.find((x) => x.id === tab.id && !x.isTrashed);
+        return n ? { ...tab, title: n.title || 'Untitled Note', color: n.color } : null;
+      }
+      if (tab.kind === 'canvas') {
+        const c = vaultCanvases.find((x) => x.id === tab.id);
+        return c ? { ...tab, title: c.name } : null;
+      }
+      if (tab.kind === 'base') {
+        const b = vaultBases.find((x) => x.id === tab.id);
+        return b ? { ...tab, title: b.name } : null;
+      }
+      if (tab.kind === 'image') {
+        const img = vaultImages.find((x) => x.id === tab.id);
+        return img ? { ...tab, title: img.name } : null;
+      }
+      return null;
+    })
+    .filter((t): t is ResolvedWorkspaceTab => t !== null);
+
+  const activeTabKey = isGraphViewOpen
+    ? null
+    : selectedCanvasId
+    ? `canvas:${selectedCanvasId}`
+    : selectedBaseId
+    ? `base:${selectedBaseId}`
+    : selectedImageId
+    ? `image:${selectedImageId}`
+    : selectedNoteId
+    ? `note:${selectedNoteId}`
+    : null;
+
+  const activateTab = (tab: WorkspaceTab) => {
+    setIsGraphViewOpen(false);
+    setSelectedNoteId(tab.kind === 'note' ? tab.id : null);
+    setSelectedCanvasId(tab.kind === 'canvas' ? tab.id : null);
+    setSelectedBaseId(tab.kind === 'base' ? tab.id : null);
+    setSelectedImageId(tab.kind === 'image' ? tab.id : null);
+  };
+
+  const handleCloseTab = (tab: WorkspaceTab) => {
+    const key = `${tab.kind}:${tab.id}`;
+    const idx = resolvedTabs.findIndex((t) => `${t.kind}:${t.id}` === key);
+    const remaining = resolvedTabs.filter((t) => `${t.kind}:${t.id}` !== key);
+    setOpenTabs(remaining.map(({ kind, id }) => ({ kind, id })));
+
+    if (activeTabKey === key) {
+      const next = remaining[Math.max(0, idx - 1)] || remaining[0];
+      if (next) {
+        activateTab(next);
+      } else {
+        setSelectedNoteId(null);
+        setSelectedCanvasId(null);
+        setSelectedBaseId(null);
+        setSelectedImageId(null);
+      }
+    }
+  };
+
+  const quickCommands: QuickSwitcherCommand[] = [
+    { id: 'cmd-new-note', label: 'New Note', hint: 'Create a blank note', icon: 'note', action: () => handleAddNote() },
+    { id: 'cmd-new-canvas', label: 'New Canvas', hint: 'Create an Obsidian .canvas file', icon: 'canvas', action: () => handleCreateCanvas() },
+    { id: 'cmd-daily', label: "Open Today's Daily Note", hint: format(new Date(), 'yyyy-MM-dd'), icon: 'daily', action: () => handleOpenDailyNote() },
+    { id: 'cmd-focus', label: isFocusMode ? 'Exit Focus Mode' : 'Enter Focus / Zen Mode', hint: 'Ctrl+Shift+F', icon: 'focus', action: () => setIsFocusMode((v) => !v) },
+    { id: 'cmd-graph', label: isGraphViewOpen ? 'Close Graph View' : 'Open Graph View', hint: 'Visualize linked notes', icon: 'graph', action: () => setIsGraphViewOpen((v) => !v) },
+    { id: 'cmd-split', label: splitNoteId ? 'Close Split Pane' : 'Toggle Split Pane', hint: 'Side-by-side notes', icon: 'split', action: () => handleToggleSplitPane() },
+    { id: 'cmd-vault', label: 'Switch Obsidian Vault', hint: vaultName || 'Local', icon: 'vault', action: () => handleOpenVaultPicker() },
+    { id: 'cmd-settings', label: 'Open Settings', hint: 'Themes, fonts & widgets', icon: 'settings', action: () => setIsSettingsOpen(true) },
+  ];
+
   return (
     <div
       className={cn(
@@ -1140,7 +1235,7 @@ export default function App() {
         !isMobile && 'p-2.5 gap-2.5'
       )}
     >
-      {(!isMobile || (!selectedNoteId && !selectedImageId && !selectedBaseId && !selectedCanvasId && !isGraphViewOpen)) && (
+      {!isFocusMode && (!isMobile || (!selectedNoteId && !selectedImageId && !selectedBaseId && !selectedCanvasId && !isGraphViewOpen)) && (
         <div className={cn('no-print h-full shrink-0 flex', isMobile ? 'w-full' : '')}>
           <Sidebar
             notes={notes}
@@ -1243,6 +1338,10 @@ export default function App() {
             onDeleteBase={handleDeleteBase}
             onDeleteCanvas={handleDeleteCanvas}
             onToggleGraphView={() => setIsGraphViewOpen((v) => !v)}
+            onOpenQuickSwitcher={() => setIsQuickSwitcherOpen(true)}
+            onToggleFocusMode={() => setIsFocusMode((v) => !v)}
+            isFocusMode={isFocusMode}
+            imageMap={imageMap}
             templates={templates}
             onCreateFromTemplate={handleCreateFromTemplate}
             isGraphViewOpen={isGraphViewOpen}
@@ -1266,7 +1365,36 @@ export default function App() {
         </div>
       )}
 
-      <main className="flex-1 relative min-w-0 h-full">
+      <main className="flex-1 relative min-w-0 h-full flex flex-col gap-2">
+        {!isMobile && !isFocusMode && resolvedTabs.length > 0 && (
+          <div className="no-print">
+            <WorkspaceTabs
+              tabs={resolvedTabs}
+              activeKey={activeTabKey}
+              onSelectTab={activateTab}
+              onCloseTab={handleCloseTab}
+              onAddNote={() => {
+                setIsGraphViewOpen(false);
+                setSelectedImageId(null);
+                setSelectedBaseId(null);
+                setSelectedCanvasId(null);
+                handleAddNote();
+              }}
+              isFocusMode={isFocusMode}
+              onToggleFocusMode={() => setIsFocusMode((v) => !v)}
+            />
+          </div>
+        )}
+        {isFocusMode && (
+          <button
+            type="button"
+            onClick={() => setIsFocusMode(false)}
+            className="no-print fixed top-4 right-5 z-50 px-3 py-1.5 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 shadow-xl opacity-45 hover:opacity-100 transition-opacity cursor-pointer"
+          >
+            Exit Focus (Esc)
+          </button>
+        )}
+        <div className="flex-1 min-h-0 relative">
         <AnimatePresence mode="wait">
           {isGraphViewOpen ? (
             <motion.div
@@ -1446,7 +1574,8 @@ export default function App() {
                 coloredHeader={coloredEditorHeader}
                 editorFont={editorFont}
                 editorFontSize={editorFontSize}
-                editorWidth={editorWidth}
+                editorWidth={isFocusMode ? 'prose' : editorWidth}
+                isFocusMode={isFocusMode}
                 isMobile={isMobile}
                 onBack={() => setSelectedNoteId(null)}
               />
@@ -1505,7 +1634,29 @@ export default function App() {
             </motion.div>
           ) : null}
         </AnimatePresence>
+        </div>
       </main>
+
+      <QuickSwitcherModal
+        isOpen={isQuickSwitcherOpen}
+        onClose={() => setIsQuickSwitcherOpen(false)}
+        notes={notes}
+        vaultCanvases={vaultCanvases}
+        vaultBases={vaultBases}
+        vaultImages={vaultImages}
+        commands={quickCommands}
+        onSelectNote={(id) => activateTab({ kind: 'note', id })}
+        onSelectCanvas={(id) => activateTab({ kind: 'canvas', id })}
+        onSelectBase={(id) => activateTab({ kind: 'base', id })}
+        onSelectImage={(id) => activateTab({ kind: 'image', id })}
+        onCreateNoteWithTitle={(title) => {
+          setIsGraphViewOpen(false);
+          setSelectedImageId(null);
+          setSelectedBaseId(null);
+          setSelectedCanvasId(null);
+          handleAddNote(title);
+        }}
+      />
 
       {needsReconnect && savedVaultHandle && (
         <div className="no-print fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-slate-900 border border-sky-400/70 shadow-2xl text-xs text-slate-100">
