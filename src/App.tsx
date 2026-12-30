@@ -38,7 +38,7 @@ const LOCAL_REMINDERS_KEY = 'notepaddy_obsidian_local_reminders';
 const LAST_NOTE_KEY = 'notepaddy_last_selected_note';
 const VAULT_CACHE_KEY = 'notepaddy_vault_cache_v1';
 
-const VERSION = 'Obsidian Edition v1.3';
+const VERSION = 'Obsidian Edition v1.4';
 
 const BUILTIN_TEMPLATES: NoteTemplate[] = [
   {

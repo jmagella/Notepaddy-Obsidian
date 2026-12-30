@@ -381,6 +381,11 @@
   margin-top: 0;
   margin-bottom: 0 !important;
   border-collapse: collapse;
+  background-color: #fffef9;
+}
+
+.editor-lined.editor-lined-dark .ProseMirror table {
+  background-color: #07080a;
 }
 
 .editor-lined .ProseMirror td,
