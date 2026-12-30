@@ -1,6 +1,6 @@
 {
-  "name": "Notepaddy — Obsidian Vault Edition",
-  "short_name": "Notepaddy",
+  "name": "NotePatty — Obsidian Vault Edition",
+  "short_name": "NotePatty",
   "description": "Local-first Obsidian Vault note editor with zero servers required",
   "start_url": "./index.html",
   "display": "standalone",

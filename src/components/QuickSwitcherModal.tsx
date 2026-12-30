@@ -5,7 +5,6 @@ import {
   FileText,
   LayoutDashboard,
   Table,
-  Image as ImageIcon,
   Plus,
   CalendarCheck,
   Network,

@@ -9,13 +9,12 @@ import {
   ChevronLeft,
   FileText,
   Link as LinkIcon,
-  SquareDashed,
   Trash2,
-  Type,
   Tag,
   ExternalLink,
 } from 'lucide-react';
 import { generateId } from '../utils';
+import { CanvasDock } from './canvas/CanvasDock';
 
 export type CanvasSide = 'top' | 'right' | 'bottom' | 'left';
 
@@ -426,15 +425,15 @@ export function CanvasViewer({
       (_m, fname) =>
         `<div style="display:inline-flex;align-items:center;gap:4px;padding:2px 7px;margin:2px 0;border-radius:6px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.3);font-size:10px;color:#38bdf8;">&#128206; ${fname}</div>`
     );
-    // Ensure any <img> with data-obsidian-src has a live blob URL from imageMap
+    // Ensure any <img> with data-obsidian-embed / data-obsidian-src has a live blob URL from imageMap
     if (imageMap && imageMap.size > 0) {
-      html = html.replace(/<img([^>]*?)data-obsidian-src="([^"]+)"([^>]*?)>/gi, (full, pre, obsSrc, post) => {
+      html = html.replace(/<img([^>]*?)data-obsidian-(?:embed|src)="([^"]+)"([^>]*?)>/gi, (full, pre, obsSrc, post) => {
         const resolved = resolveImage(obsSrc);
         if (!resolved) return full;
         if (/src="[^"]*"/i.test(pre + post)) {
-          return `<img${pre}data-obsidian-src="${obsSrc}"${post}>`.replace(/src="[^"]*"/i, `src="${resolved}"`);
+          return `<img${pre}data-obsidian-embed="${obsSrc}"${post}>`.replace(/src="[^"]*"/i, `src="${resolved}"`);
         }
-        return `<img src="${resolved}"${pre}data-obsidian-src="${obsSrc}"${post}>`;
+        return `<img src="${resolved}"${pre}data-obsidian-embed="${obsSrc}"${post}>`;
       });
     }
     const hasVisualContent =
@@ -1068,71 +1067,15 @@ export function CanvasViewer({
           })()}
 
           {/* Bottom Floating Obsidian-Style Canvas Dock */}
-          <div
-            data-canvas-interactive="true"
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 bg-white/95 dark:bg-slate-900/95 border border-slate-300 dark:border-slate-700 rounded-xl p-1 shadow-2xl"
-          >
-            <button
-              type="button"
-              onClick={() => addTextCard()}
-              className="px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-1.5 transition-colors"
-              title="Add Text Card (or double-click canvas)"
-            >
-              <Type size={13} className="text-sky-400" />
-              Card
-            </button>
-
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowNotePicker((v) => !v)}
-                className="px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-1.5 transition-colors"
-                title="Add Note from Vault"
-              >
-                <FileText size={13} className="text-violet-400" />
-                Note
-              </button>
-              {showNotePicker && (
-                <div className="absolute bottom-full left-0 mb-2 w-56 max-h-56 overflow-y-auto bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl shadow-2xl p-1 flex flex-col gap-0.5">
-                  <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Add Vault Note
-                  </div>
-                  {notes
-                    .filter((n) => !n.isTrashed)
-                    .map((n) => (
-                      <button
-                        key={n.id}
-                        type="button"
-                        onClick={() => addFileCard(n.filePath)}
-                        className="text-left px-2 py-1.5 rounded-lg text-xs hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 truncate"
-                      >
-                        {n.title}
-                      </button>
-                    ))}
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={addGroupCard}
-              className="px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-1.5 transition-colors"
-              title="Add Group Container"
-            >
-              <SquareDashed size={13} className="text-amber-400" />
-              Group
-            </button>
-
-            <button
-              type="button"
-              onClick={addLinkCard}
-              className="px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 flex items-center gap-1.5 transition-colors"
-              title="Add Web Link Card"
-            >
-              <LinkIcon size={13} className="text-emerald-400" />
-              Link
-            </button>
-          </div>
+          <CanvasDock
+            notes={notes}
+            showNotePicker={showNotePicker}
+            onToggleNotePicker={() => setShowNotePicker((v) => !v)}
+            onAddTextCard={() => addTextCard()}
+            onAddFileCard={addFileCard}
+            onAddGroupCard={addGroupCard}
+            onAddLinkCard={addLinkCard}
+          />
 
           {nodes.length === 0 && (
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-slate-500 dark:text-slate-400 text-xs gap-1.5">

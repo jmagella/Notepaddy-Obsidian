@@ -1,7 +1,6 @@
 import { useEditor, EditorContent } from '@tiptap/react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Extension } from '@tiptap/core';
-import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
 import Color from '@tiptap/extension-color';
 import { TextStyle } from '@tiptap/extension-text-style';
@@ -17,7 +16,6 @@ import Highlight from '@tiptap/extension-highlight';
 import {
   Bold,
   Italic,
-  Underline as UnderlineIcon,
   List,
   ListOrdered,
   Palette,
@@ -46,8 +44,6 @@ import {
   ChevronLeft,
   FileCode2,
   Folder,
-  Plus,
-  Settings,
   Link2,
   ChevronDown,
   Copy,
@@ -73,6 +69,7 @@ import { extractTextFromImage, correctText } from '../services/geminiService';
 import { NoteIcon, ICON_LIST } from './NoteIcon';
 import { Tooltip } from './Tooltip';
 import { EditorContextMenu } from './EditorContextMenu';
+import { SelectionBubbleBar } from './editor/SelectionBubbleBar';
 import { serializeObsidianNote, parseObsidianNote } from '../utils/markdown';
 import { utils, writeFile } from 'xlsx';
 import { cn } from '../utils';
@@ -141,8 +138,6 @@ export function Editor({
   onOpenWikilink,
   onSelectNote,
   onCreateFolder,
-  onAddNote,
-  onOpenSettings,
   onNotify,
   onToggleSplitPane,
   isSplitActive = false,
@@ -1626,95 +1621,11 @@ export function Editor({
               {copiedCode ? 'Copied' : 'Copy'}
             </button>
           )}
-          <AnimatePresence>
-          {selectionBar && editor && !isRawMode && !note.isTrashed && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.92, y: 4 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92, y: 4 }}
-              transition={{ type: 'spring', stiffness: 520, damping: 32 }}
-              style={{ top: selectionBar.top, left: selectionBar.left }}
-              onMouseDown={(e) => e.preventDefault()}
-              className="no-print absolute z-40 -translate-x-1/2 -translate-y-full -mt-2 flex items-center gap-0.5 bg-slate-900/95 border border-slate-700 rounded-xl px-1.5 py-1 shadow-2xl"
-            >
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleBold().run()}
-                className={cn(
-                  'p-1.5 rounded-lg transition-colors',
-                  editor.isActive('bold') ? 'bg-sky-500/25 text-sky-300' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                )}
-                title="Bold"
-              >
-                <Bold size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleItalic().run()}
-                className={cn(
-                  'p-1.5 rounded-lg transition-colors',
-                  editor.isActive('italic') ? 'bg-sky-500/25 text-sky-300' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                )}
-                title="Italic"
-              >
-                <Italic size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-                className={cn(
-                  'p-1.5 rounded-lg transition-colors',
-                  editor.isActive('heading', { level: 2 }) ? 'bg-sky-500/25 text-sky-300' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                )}
-                title="Heading 2"
-              >
-                <Heading2 size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleBulletList().run()}
-                className={cn(
-                  'p-1.5 rounded-lg transition-colors',
-                  editor.isActive('bulletList') ? 'bg-sky-500/25 text-sky-300' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                )}
-                title="Bullet List"
-              >
-                <List size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleBlockquote().run()}
-                className={cn(
-                  'p-1.5 rounded-lg transition-colors',
-                  editor.isActive('blockquote') ? 'bg-sky-500/25 text-sky-300' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                )}
-                title="Quote"
-              >
-                <Quote size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-                className={cn(
-                  'p-1.5 rounded-lg transition-colors',
-                  editor.isActive('codeBlock') ? 'bg-sky-500/25 text-sky-300' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                )}
-                title="Code Block"
-              >
-                <Code size={13} />
-              </button>
-              <div className="w-px h-3.5 bg-slate-700 mx-0.5" />
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().unsetAllMarks().setParagraph().run()}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
-                title="Clear Formatting"
-              >
-                <Trash2 size={12} />
-              </button>
-            </motion.div>
-          )}
-          </AnimatePresence>
+          <SelectionBubbleBar
+            editor={editor}
+            position={selectionBar}
+            visible={!isRawMode && !note.isTrashed}
+          />
           {wikiSuggest && wikiMatches.length > 0 && !isRawMode && (
             <div
               style={{ top: wikiSuggest.top, left: wikiSuggest.left }}
@@ -1811,57 +1722,6 @@ export function Editor({
               )}
             >
               <EditorContent editor={editor} className="w-full max-w-full overflow-wrap-anywhere break-words" />
-              {editor && (
-                <BubbleMenu
-                  editor={editor}
-                  className="flex items-center gap-0.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xl rounded-lg p-1 overflow-hidden"
-                >
-                  <button
-                    onClick={() => editor.chain().focus().toggleBold().run()}
-                    className={cn(
-                      'p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors',
-                      editor.isActive('bold')
-                        ? 'text-sky-500 bg-sky-500/15'
-                        : 'text-slate-600 dark:text-slate-300'
-                    )}
-                    title="Bold"
-                  >
-                    <Bold size={14} />
-                  </button>
-                  <button
-                    onClick={() => editor.chain().focus().toggleItalic().run()}
-                    className={cn(
-                      'p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors',
-                      editor.isActive('italic')
-                        ? 'text-sky-500 bg-sky-500/15'
-                        : 'text-slate-600 dark:text-slate-300'
-                    )}
-                    title="Italic"
-                  >
-                    <Italic size={14} />
-                  </button>
-                  <button
-                    onClick={() => editor.chain().focus().toggleUnderline().run()}
-                    className={cn(
-                      'p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors',
-                      editor.isActive('underline')
-                        ? 'text-sky-500 bg-sky-500/15'
-                        : 'text-slate-600 dark:text-slate-300'
-                    )}
-                    title="Underline"
-                  >
-                    <UnderlineIcon size={14} />
-                  </button>
-                  <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5" />
-                  <button
-                    onClick={() => editor.chain().focus().unsetAllMarks().setParagraph().run()}
-                    className="p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-900/30 text-red-500 transition-colors"
-                    title="Clear Formatting"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </BubbleMenu>
-              )}
             </div>
           )}
         </div>
