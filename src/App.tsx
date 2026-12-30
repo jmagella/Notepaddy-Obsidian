@@ -1670,11 +1670,26 @@ export default function App() {
         </div>
       )}
 
-      {toastMessage && (
-        <div className="no-print fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-slate-800 border border-slate-700 text-xs font-medium text-white shadow-xl">
-          {toastMessage}
-        </div>
-      )}
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            key={toastMessage}
+            initial={{ opacity: 0, y: 14, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 460, damping: 30 }}
+            className="no-print fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-slate-800 border border-slate-700 text-xs font-medium text-white shadow-2xl overflow-hidden"
+          >
+            <span>{toastMessage}</span>
+            <motion.div
+              initial={{ scaleX: 1 }}
+              animate={{ scaleX: 0 }}
+              transition={{ duration: 2.5, ease: 'linear' }}
+              className="absolute bottom-0 left-0 right-0 h-0.5 bg-sky-400 origin-left"
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <SettingsModal
         isOpen={isSettingsOpen}

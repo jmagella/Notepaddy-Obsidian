@@ -670,7 +670,9 @@ export function CanvasViewer({
                     borderColor: isSel ? '#38bdf8' : borderColor || '#334155',
                     backgroundColor: borderColor ? `${borderColor}14` : 'rgba(148,163,184,0.06)',
                   }}
-                  className="rounded-xl border-2 border-dashed p-2.5 cursor-move"
+                  className={`rounded-xl border-2 border-dashed p-2.5 cursor-move transition-shadow ${
+                    nodeDrag?.id === node.id ? 'shadow-2xl ring-2 ring-sky-400/40' : ''
+                  }`}
                 >
                   {isSel && (
                     <div
@@ -842,8 +844,11 @@ export function CanvasViewer({
                     width: node.width,
                     height: node.height,
                     borderColor: isSel ? '#38bdf8' : borderColor || undefined,
+                    transform: nodeDrag?.items.some((it) => it.id === node.id) ? 'scale(1.015)' : undefined,
                   }}
-                  className={`rounded-xl border-2 bg-white dark:bg-slate-900 shadow-lg flex flex-col text-xs text-slate-800 dark:text-slate-100 group ${
+                  className={`rounded-xl border-2 bg-white dark:bg-slate-900 flex flex-col text-xs text-slate-800 dark:text-slate-100 group transition-[box-shadow,transform] duration-150 ${
+                    nodeDrag?.items.some((it) => it.id === node.id) ? 'shadow-2xl z-30' : 'shadow-lg'
+                  } ${
                     !isSel && !borderColor ? 'border-slate-300 dark:border-slate-700' : ''
                   } ${isEditing ? 'cursor-text' : 'cursor-move'}`}
                 >
@@ -900,10 +905,14 @@ export function CanvasViewer({
                           }
                         }}
                         title="Drag to connect arrow"
-                        className={`absolute ${posClass} w-3.5 h-3.5 rounded-full bg-sky-400 border-2 border-slate-950 cursor-crosshair z-20 transition-opacity ${
+                        className={`absolute ${posClass} w-3.5 h-3.5 rounded-full bg-sky-400 border-2 border-slate-950 cursor-crosshair z-20 transition-all ${
                           connecting || isSel ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                         } hover:scale-125`}
-                      />
+                      >
+                        {connecting && connecting.fromNode !== node.id && (
+                          <span className="absolute -inset-1 rounded-full bg-sky-400/50 animate-ping pointer-events-none" />
+                        )}
+                      </div>
                     );
                   })}
 

@@ -41,6 +41,7 @@ import {
   Maximize2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../utils';
 import { safeGetItem, safeSetItem } from '../utils/storage';
 import { NoteIcon } from './NoteIcon';
@@ -707,11 +708,29 @@ export function Sidebar({
                 >
                   <MoreHorizontal size={14} />
                   {syncStatus === 'saving' && <Loader2 size={9} className="animate-spin text-sky-400" />}
+                  {syncStatus === 'saved' && (
+                    <motion.span
+                      key={lastSynced || 'saved'}
+                      initial={{ scale: 0.4, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{ type: 'spring', stiffness: 500, damping: 22 }}
+                      className="inline-flex text-emerald-400"
+                    >
+                      <Check size={9} />
+                    </motion.span>
+                  )}
                 </button>
               </Tooltip>
 
+              <AnimatePresence>
               {showNavMenu && (
-                <div className="absolute top-full right-0 mt-1.5 w-48 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xl rounded-xl p-1 z-40 text-xs flex flex-col gap-0.5">
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                  transition={{ duration: 0.13, ease: 'easeOut' }}
+                  className="absolute top-full right-0 mt-1.5 w-48 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xl rounded-xl p-1 z-40 text-xs flex flex-col gap-0.5 origin-top-right"
+                >
                   <button
                     onClick={() => {
                       onOpenDailyNote();
@@ -795,8 +814,9 @@ export function Sidebar({
                     <Settings size={13} className="text-slate-400" />
                     Settings
                   </button>
-                </div>
+                </motion.div>
               )}
+              </AnimatePresence>
             </div>
 
             <Tooltip content="New Note" position="bottom">
@@ -849,15 +869,24 @@ export function Sidebar({
                 if (noteId && view !== 'active') onRestoreNote(noteId);
               }}
               className={cn(
-                'flex-1 flex items-center justify-center gap-1.5 py-1 text-[11px] font-medium rounded-md transition-colors',
+                'relative flex-1 flex items-center justify-center gap-1.5 py-1 text-[11px] font-medium rounded-md transition-colors',
                 view === 'active'
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+                  ? 'text-slate-900 dark:text-white'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200',
-                isDraggingOverActive && 'bg-sky-500/20 text-sky-300 border border-dashed border-sky-400'
+                isDraggingOverActive && 'bg-sky-500/20 text-sky-300 border border-dashed border-sky-400 animate-pulse'
               )}
             >
-              <FileText size={11} />
-              Notes
+              {view === 'active' && (
+                <motion.div
+                  layoutId="sidebar-view-pill"
+                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                  className="absolute inset-0 bg-white dark:bg-slate-700 rounded-md shadow-sm"
+                />
+              )}
+              <span className="relative z-10 flex items-center gap-1.5">
+                <FileText size={11} />
+                Notes
+              </span>
             </button>
             <button
               onClick={() => onViewChange('archive')}
@@ -873,28 +902,46 @@ export function Sidebar({
                 if (noteId && view !== 'archive') onArchiveNote(noteId);
               }}
               className={cn(
-                'flex-1 flex items-center justify-center gap-1.5 py-1 text-[11px] font-medium rounded-md transition-colors',
+                'relative flex-1 flex items-center justify-center gap-1.5 py-1 text-[11px] font-medium rounded-md transition-colors',
                 view === 'archive'
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+                  ? 'text-slate-900 dark:text-white'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200',
-                isDraggingOverArchive && 'bg-red-500/20 text-red-300 border border-dashed border-red-400'
+                isDraggingOverArchive && 'bg-red-500/20 text-red-300 border border-dashed border-red-400 animate-pulse'
               )}
             >
-              <Archive size={11} />
-              Archive
+              {view === 'archive' && (
+                <motion.div
+                  layoutId="sidebar-view-pill"
+                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                  className="absolute inset-0 bg-white dark:bg-slate-700 rounded-md shadow-sm"
+                />
+              )}
+              <span className="relative z-10 flex items-center gap-1.5">
+                <Archive size={11} />
+                Archive
+              </span>
             </button>
             <button
               onClick={() => onViewChange('images')}
               className={cn(
-                'flex-1 flex items-center justify-center gap-1.5 py-1 text-[11px] font-medium rounded-md transition-colors',
+                'relative flex-1 flex items-center justify-center gap-1.5 py-1 text-[11px] font-medium rounded-md transition-colors',
                 view === 'images'
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+                  ? 'text-slate-900 dark:text-white'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               )}
               title="Vault Images"
             >
-              <ImageIcon size={11} />
-              Images {vaultImages.length > 0 && <span className="opacity-60">{vaultImages.length}</span>}
+              {view === 'images' && (
+                <motion.div
+                  layoutId="sidebar-view-pill"
+                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                  className="absolute inset-0 bg-white dark:bg-slate-700 rounded-md shadow-sm"
+                />
+              )}
+              <span className="relative z-10 flex items-center gap-1.5">
+                <ImageIcon size={11} />
+                Images {vaultImages.length > 0 && <span className="opacity-60">{vaultImages.length}</span>}
+              </span>
             </button>
           </div>
 
@@ -927,8 +974,15 @@ export function Sidebar({
               <span>Folder</span>
             </button>
 
+            <AnimatePresence>
             {showSortMenu && (
-              <div className="absolute top-full left-0 mt-1 w-52 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xl rounded-xl p-2 z-40 space-y-2 text-xs">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                transition={{ duration: 0.13, ease: 'easeOut' }}
+                className="absolute top-full left-0 mt-1 w-52 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xl rounded-xl p-2 z-40 space-y-2 text-xs origin-top-left"
+              >
                 <div>
                   <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1 mb-1">Sort By</div>
                   <div className="grid grid-cols-2 gap-1">
@@ -1010,8 +1064,9 @@ export function Sidebar({
                     ))}
                   </div>
                 </div>
-              </div>
+              </motion.div>
             )}
+            </AnimatePresence>
           </div>
 
           {isAddingFolder && (
@@ -1171,8 +1226,15 @@ export function Sidebar({
                 </div>
               )}
 
+              <AnimatePresence initial={false}>
               {!isCollapsedGroup && (
-              <div className={listDensity === 'compact' ? 'space-y-0.5' : 'space-y-1.5'}>
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.17, ease: 'easeOut' }}
+                className={cn('overflow-hidden', listDensity === 'compact' ? 'space-y-0.5' : 'space-y-1.5')}
+              >
                 {groupNotes.length === 0 && isFolderGroup && (
                   <div className="text-[10px] text-slate-400 dark:text-slate-500 italic px-2 py-1">
                     Drag a note here to move into {groupName}
@@ -1409,8 +1471,9 @@ export function Sidebar({
                     </div>
                   );
                 })}
-              </div>
+              </motion.div>
               )}
+              </AnimatePresence>
             </div>
             );
           })}
@@ -1455,8 +1518,15 @@ export function Sidebar({
                     <Plus size={11} />
                   </button>
                 </div>
+                <AnimatePresence initial={false}>
                 {!isBasesCollapsed && totalItems > 0 && (
-                  <div className={listDensity === 'compact' ? 'space-y-0.5' : 'space-y-1.5'}>
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.17, ease: 'easeOut' }}
+                    className={cn('overflow-hidden', listDensity === 'compact' ? 'space-y-0.5' : 'space-y-1.5')}
+                  >
                     {vaultBases
                       .filter((b) => !searchQuery || b.name.toLowerCase().includes(searchQuery.toLowerCase()))
                       .map((base) => {
@@ -1617,8 +1687,9 @@ export function Sidebar({
                           </div>
                         );
                       })}
-                  </div>
+                  </motion.div>
                 )}
+                </AnimatePresence>
               </div>
             );
           })()}
@@ -1689,7 +1760,15 @@ export function Sidebar({
           )}
         </button>
 
+        <AnimatePresence initial={false}>
         {!widgetsCollapsed && (
+        <motion.div
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: 'auto', opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={{ duration: 0.18, ease: 'easeOut' }}
+          className="overflow-hidden"
+        >
         <div className="p-2.5 space-y-2.5">
           {/* Reminders Section */}
           <div>
@@ -1821,7 +1900,9 @@ export function Sidebar({
             {version && <span className="opacity-70">{version}</span>}
           </div>
         </div>
+        </motion.div>
         )}
+        </AnimatePresence>
       </div>
       {/* Note Quick / Context Menu */}
       {noteMenu && (() => {

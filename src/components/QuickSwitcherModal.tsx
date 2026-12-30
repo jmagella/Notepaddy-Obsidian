@@ -17,6 +17,7 @@ import {
   CornerDownLeft,
 } from 'lucide-react';
 import { cn } from '../utils';
+import { motion, AnimatePresence } from 'motion/react';
 
 export interface QuickSwitcherCommand {
   id: string;
@@ -204,8 +205,6 @@ export function QuickSwitcherModal({
     setActiveIndex(0);
   }, [query]);
 
-  if (!isOpen) return null;
-
   const executeItem = (item: ResultItem) => {
     onClose();
     if (item.kind === 'note') onSelectNote(item.id);
@@ -238,14 +237,24 @@ export function QuickSwitcherModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-start justify-center pt-[12vh] px-4"
-      onMouseDown={onClose}
-    >
-      <div
-        onMouseDown={(e) => e.stopPropagation()}
-        className="w-full max-w-xl bg-white dark:bg-[#12151a] border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
-      >
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.14 }}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-start justify-center pt-[12vh] px-4"
+          onMouseDown={onClose}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: -10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: -6 }}
+            transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="w-full max-w-xl bg-white dark:bg-[#12151a] border border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+          >
         {/* Search Input */}
         <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center gap-3">
           <Search size={16} className="text-sky-400 shrink-0" />
@@ -330,7 +339,9 @@ export function QuickSwitcherModal({
           </div>
           <span>Ctrl+K / Ctrl+O</span>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

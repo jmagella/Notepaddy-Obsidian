@@ -1,4 +1,5 @@
 import { useEditor, EditorContent } from '@tiptap/react';
+import { motion, AnimatePresence } from 'motion/react';
 import { Extension } from '@tiptap/core';
 import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
@@ -908,10 +909,15 @@ export function Editor({
       )}
 
       {/* TOP FLOATING BAR: Toggleable Formatting Toolbar (shown when Aa is active) */}
+      <AnimatePresence initial={false}>
       {!note.isTrashed && showToolbar && !isRawMode && !isFocusMode && (
-        <div
+        <motion.div
+          initial={{ height: 0, opacity: 0, y: -4 }}
+          animate={{ height: 'auto', opacity: 1, y: 0 }}
+          exit={{ height: 0, opacity: 0, y: -4 }}
+          transition={{ duration: 0.16, ease: 'easeOut' }}
           className={cn(
-            'no-print bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 shrink-0 transition-colors duration-300',
+            'no-print bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 shrink-0 transition-colors duration-300 overflow-hidden',
             isMobile ? 'rounded-none border-x-0 border-t-0' : 'rounded-xl shadow-md'
           )}
         >
@@ -1166,8 +1172,9 @@ export function Editor({
               </div>
             )}
           </div>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* MAIN FLOATING EDITOR CARD */}
       <div
@@ -1367,7 +1374,10 @@ export function Editor({
               )}
 
               <Tooltip content={note.isPinned ? 'Unpin Note' : 'Pin Note'} position="bottom">
-                <button
+                <motion.button
+                  whileTap={{ scale: 0.84 }}
+                  animate={note.isPinned ? { rotate: [0, -18, 0] } : { rotate: 0 }}
+                  transition={{ type: 'spring', stiffness: 500, damping: 20 }}
                   onClick={() => onChange({ isPinned: !note.isPinned, updatedAt: Date.now() })}
                   disabled={note.isTrashed}
                   className={cn(
@@ -1378,7 +1388,7 @@ export function Editor({
                   )}
                 >
                   <Pin size={15} className={note.isPinned ? 'fill-current' : ''} />
-                </button>
+                </motion.button>
               </Tooltip>
 
               <div className="relative group">
@@ -1435,8 +1445,15 @@ export function Editor({
                     </button>
                   </Tooltip>
 
+                  <AnimatePresence>
                   {showMoreMenu && (
-                    <div className="absolute top-full right-0 mt-1.5 w-48 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xl rounded-xl p-1 z-40 text-xs flex flex-col gap-0.5">
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                      transition={{ duration: 0.13, ease: 'easeOut' }}
+                      className="absolute top-full right-0 mt-1.5 w-48 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xl rounded-xl p-1 z-40 text-xs flex flex-col gap-0.5 origin-top-right"
+                    >
                       {!isMobile && onToggleSplitPane && (
                         <button
                           onClick={() => {
@@ -1523,8 +1540,9 @@ export function Editor({
                         <Archive size={13} />
                         {note.isTrashed ? 'Delete Permanently' : 'Archive Note'}
                       </button>
-                    </div>
+                    </motion.div>
                   )}
+                  </AnimatePresence>
                 </div>
               )}
             </div>
@@ -1608,8 +1626,13 @@ export function Editor({
               {copiedCode ? 'Copied' : 'Copy'}
             </button>
           )}
+          <AnimatePresence>
           {selectionBar && editor && !isRawMode && !note.isTrashed && (
-            <div
+            <motion.div
+              initial={{ opacity: 0, scale: 0.92, y: 4 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: 4 }}
+              transition={{ type: 'spring', stiffness: 520, damping: 32 }}
               style={{ top: selectionBar.top, left: selectionBar.left }}
               onMouseDown={(e) => e.preventDefault()}
               className="no-print absolute z-40 -translate-x-1/2 -translate-y-full -mt-2 flex items-center gap-0.5 bg-slate-900/95 border border-slate-700 rounded-xl px-1.5 py-1 shadow-2xl"
@@ -1689,8 +1712,9 @@ export function Editor({
               >
                 <Trash2 size={12} />
               </button>
-            </div>
+            </motion.div>
           )}
+          </AnimatePresence>
           {wikiSuggest && wikiMatches.length > 0 && !isRawMode && (
             <div
               style={{ top: wikiSuggest.top, left: wikiSuggest.left }}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   X,
   Settings,
@@ -97,8 +98,6 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<'general' | 'vault' | 'api'>('general');
 
-  if (!isOpen) return null;
-
   const Toggle = ({ checked, onChange }: { checked: boolean; onChange: (val: boolean) => void }) => (
     <button
       type="button"
@@ -148,13 +147,25 @@ export function SettingsModal({
   );
 
   return (
-    <div
+    <AnimatePresence>
+    {isOpen && (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.14 }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-[2px] p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-300 dark:border-slate-700 flex flex-col max-h-[88vh]">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 6 }}
+        transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+        className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-300 dark:border-slate-700 flex flex-col max-h-[88vh]"
+      >
         {/* Workspace-matching Panel Header */}
         <div className="flex items-center justify-between px-3.5 py-2 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 shrink-0">
           <h2 className="text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
@@ -567,7 +578,9 @@ export function SettingsModal({
             Done
           </button>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
+    )}
+    </AnimatePresence>
   );
 }
