@@ -331,27 +331,27 @@
 .editor-lined .ProseMirror h2,
 .editor-lined .ProseMirror h3 {
   line-height: var(--nb-lh) !important;
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
+  margin-top: 0;
+  margin-bottom: 0;
 }
 
 .editor-lined .ProseMirror ul,
 .editor-lined .ProseMirror ol {
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
+  margin-top: 0;
+  margin-bottom: 0;
 }
 
 .editor-lined .ProseMirror li,
 .editor-lined .ProseMirror li p {
   line-height: var(--nb-lh) !important;
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
+  margin-top: 0;
+  margin-bottom: 0;
 }
 
 .editor-lined .ProseMirror blockquote {
   line-height: var(--nb-lh) !important;
-  margin-top: 0 !important;
-  margin-bottom: var(--nb-lh) !important;
+  margin-top: 0;
+  margin-bottom: var(--nb-lh);
   padding-top: 0;
   padding-bottom: 0;
 }

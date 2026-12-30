@@ -166,11 +166,7 @@ export function Editor({
   const [showBacklinks, setShowBacklinks] = useState(true);
   const [showOutline, setShowOutline] = useState(false);
   const [showToolbar, setShowToolbar] = useState<boolean>(() => safeGetItem('notepaddy_show_toolbar') === 'true');
-  const [paperMode, setPaperMode] = useState<'default' | 'white' | 'lined-white' | 'lined-dark'>(() => {
-    const saved = safeGetItem('notepaddy_editor_paper');
-    if (saved === 'white' || saved === 'lined-white' || saved === 'lined-dark') return saved;
-    return 'default';
-  });
+  const paperMode = note.paper || 'default';
   const [showPaperMenu, setShowPaperMenu] = useState(false);
   const paperMenuRef = useRef<HTMLDivElement>(null);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
@@ -865,46 +861,53 @@ export function Editor({
   }, [showMoreMenu, showPaperMenu]);
 
   const handleSelectPaperMode = (mode: 'default' | 'white' | 'lined-white' | 'lined-dark') => {
-    setPaperMode(mode);
-    safeSetItem('notepaddy_editor_paper', mode);
+    onChange({ paper: mode });
     setShowPaperMenu(false);
   };
 
-  // Keep text below images, tables, code blocks, and embeds locked to the ruled notebook grid
+  // Lock every top-level block in .ProseMirror onto the exact ruled notebook grid,
+  // even below arbitrary-height images, tables, code blocks, or file embeds.
   useEffect(() => {
     const container = contentRef.current;
     if (!container) return;
     const isLined = !isRawMode && (paperMode === 'lined-white' || paperMode === 'lined-dark');
     const lh = editorFontSize === 'sm' ? 28 : editorFontSize === 'lg' ? 36 : 32;
 
-    const snapElements = () => {
-      const targets = container.querySelectorAll<HTMLElement>(
-        '.ProseMirror img, .ProseMirror pre, .ProseMirror table, .ProseMirror [data-obsidian-file]'
-      );
-      targets.forEach((el) => {
-        // Snap the nearest block wrapper (e.g. <p> containing an image, or the element itself)
-        const host = el.tagName === 'IMG' ? (el.closest('p') as HTMLElement | null) || el : el;
-        if (!isLined) {
-          host.style.marginBottom = '';
-          return;
-        }
-        host.style.marginBottom = '0px';
-        const h = Math.round(host.getBoundingClientRect().height);
-        if (h <= 0) return;
-        const rem = h % lh;
-        const pad = rem === 0 ? 0 : lh - rem;
-        host.style.marginBottom = `${pad}px`;
+    const snapBlocks = () => {
+      const pm = container.querySelector<HTMLElement>('.ProseMirror');
+      if (!pm) return;
+      const children = Array.from(pm.children) as HTMLElement[];
+      // Clear previous snap margins first so measurements reflect natural layout
+      children.forEach((child) => {
+        child.style.marginTop = '';
       });
+      if (!isLined) return;
+
+      const baseTop = pm.getBoundingClientRect().top;
+      for (const child of children) {
+        const relTop = Math.round(child.getBoundingClientRect().top - baseTop);
+        const rem = ((relTop % lh) + lh) % lh;
+        if (rem !== 0) {
+          child.style.marginTop = `${lh - rem}px`;
+        }
+      }
     };
 
-    const raf = requestAnimationFrame(snapElements);
-    const onLoad = () => requestAnimationFrame(snapElements);
-    container.addEventListener('load', onLoad, true);
-    editor?.on('update', onLoad);
+    const scheduleSnap = () => requestAnimationFrame(snapBlocks);
+    scheduleSnap();
+    const timer = setTimeout(snapBlocks, 120);
+
+    const ro = new ResizeObserver(scheduleSnap);
+    const pm = container.querySelector<HTMLElement>('.ProseMirror');
+    if (pm) ro.observe(pm);
+
+    container.addEventListener('load', scheduleSnap, true);
+    editor?.on('update', scheduleSnap);
     return () => {
-      cancelAnimationFrame(raf);
-      container.removeEventListener('load', onLoad, true);
-      editor?.off('update', onLoad);
+      clearTimeout(timer);
+      ro.disconnect();
+      container.removeEventListener('load', scheduleSnap, true);
+      editor?.off('update', scheduleSnap);
     };
   }, [paperMode, editorFontSize, isRawMode, note.id, editor]);
 

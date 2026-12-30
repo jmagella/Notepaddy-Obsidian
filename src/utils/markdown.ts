@@ -5,6 +5,7 @@ import { Note } from '../types';
 
 const MANAGED_KEYS = new Set([
   'color',
+  'paper',
   'icon',
   'pinned',
   'archived',
@@ -16,6 +17,7 @@ const MANAGED_KEYS = new Set([
 
 interface ParsedFrontmatter {
   color?: string;
+  paper?: 'default' | 'white' | 'lined-white' | 'lined-dark';
   icon?: string;
   pinned?: boolean;
   archived?: boolean;
@@ -100,6 +102,13 @@ export function extractFrontmatter(raw: string): { frontmatter: ParsedFrontmatte
       case 'color':
         fm.color = unquote(rawVal) || 'default';
         break;
+      case 'paper': {
+        const p = unquote(rawVal);
+        if (p === 'default' || p === 'white' || p === 'lined-white' || p === 'lined-dark') {
+          fm.paper = p;
+        }
+        break;
+      }
       case 'icon':
         fm.icon = unquote(rawVal) || undefined;
         break;
@@ -433,6 +442,7 @@ export function parseObsidianNote(
     createdAt: frontmatter.created || lastModified || Date.now(),
     updatedAt: frontmatter.updated || lastModified || Date.now(),
     color: frontmatter.color || 'default',
+    paper: frontmatter.paper || 'default',
     tags: Array.from(new Set(frontmatter.tags)),
     icon: frontmatter.icon || 'FileText',
     isPinned: Boolean(frontmatter.pinned),
@@ -447,6 +457,9 @@ export function serializeObsidianNote(note: Note): string {
 
   if (note.color && note.color !== 'default') {
     fmLines.push(`color: "${note.color}"`);
+  }
+  if (note.paper && note.paper !== 'default') {
+    fmLines.push(`paper: ${note.paper}`);
   }
   if (note.icon && note.icon !== 'FileText') {
     fmLines.push(`icon: ${note.icon}`);

@@ -99,4 +99,12 @@ describe('Obsidian Markdown & YAML Frontmatter round-trip', () => {
     expect(frontmatter.tags).toEqual([]);
     expect(body).toBe('Just plain markdown.');
   });
+
+  it('round-trips per-note paper stationery mode in YAML frontmatter', () => {
+    const raw = '---\npaper: lined-white\n---\n\nNotebook line 1\n';
+    const parsed = parseObsidianNote('Notebook.md', raw, 1700000000000);
+    expect(parsed.paper).toBe('lined-white');
+    const serialized = serializeObsidianNote(parsed);
+    expect(serialized).toContain('paper: lined-white');
+  });
 });

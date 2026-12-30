@@ -7,6 +7,7 @@ export type Note = {
   createdAt: number;
   updatedAt: number;
   color: string;
+  paper?: 'default' | 'white' | 'lined-white' | 'lined-dark';
   tags: string[];
   icon?: string;
   isPinned?: boolean;
