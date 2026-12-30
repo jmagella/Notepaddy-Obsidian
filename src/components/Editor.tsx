@@ -71,6 +71,7 @@ import { NoteIcon, ICON_LIST } from './NoteIcon';
 import { Tooltip } from './Tooltip';
 import { EditorContextMenu } from './EditorContextMenu';
 import { SelectionBubbleBar } from './editor/SelectionBubbleBar';
+import { TableToolbar } from './editor/TableToolbar';
 import { serializeObsidianNote, parseObsidianNote } from '../utils/markdown';
 import { utils, writeFile } from 'xlsx';
 import { cn } from '../utils';
@@ -174,6 +175,7 @@ export function Editor({
   const [hoveredCodePre, setHoveredCodePre] = useState<{ top: number; right: number; text: string } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [selectionBar, setSelectionBar] = useState<{ top: number; left: number } | null>(null);
+  const [isInTable, setIsInTable] = useState(false);
   const [wikiSuggest, setWikiSuggest] = useState<{
     query: string;
     from: number;
@@ -802,6 +804,7 @@ export function Editor({
       return;
     }
     const updateBubble = () => {
+      setIsInTable(editor.isActive('table'));
       const { empty } = editor.state.selection;
       if (empty || (editor.state.selection as any).node) {
         setSelectionBar(null);
@@ -824,10 +827,13 @@ export function Editor({
       setSelectionBar({ top, left });
     };
     const clearBubble = () => setSelectionBar(null);
+    const onTx = () => setIsInTable(editor.isActive('table'));
     editor.on('selectionUpdate', updateBubble);
+    editor.on('transaction', onTx);
     editor.on('blur', clearBubble);
     return () => {
       editor.off('selectionUpdate', updateBubble);
+      editor.off('transaction', onTx);
       editor.off('blur', clearBubble);
     };
   }, [editor, note.isTrashed, isRawMode]);
@@ -1183,9 +1189,9 @@ export function Editor({
               </div>
 
               <div className="relative group">
-                <Tooltip content="Insert Table (2x3)">
+                <Tooltip content="Insert Table (3x3 with Header)">
                   <button
-                    onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 2, withHeaderRow: false }).run()}
+                    onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
                     className={toolBtnClass(editor.isActive('table'))}
                   >
                     <TableIcon size={15} />
@@ -1715,6 +1721,13 @@ export function Editor({
             </div>
           </div>
         </div>
+
+        {/* Contextual Table Controls & Math Toolbar (auto-appears when cursor is inside a table) */}
+        <TableToolbar
+          editor={editor}
+          visible={isInTable && !note.isTrashed && !isRawMode}
+          onNotify={onNotify}
+        />
 
         {/* High-Contrast Writing Surface */}
         <div
