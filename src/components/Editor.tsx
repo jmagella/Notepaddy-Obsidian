@@ -58,6 +58,7 @@ import {
   Printer,
   Paperclip,
   HardDrive,
+  NotebookPen,
 } from 'lucide-react';
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { Note } from '../types';
@@ -165,6 +166,13 @@ export function Editor({
   const [showBacklinks, setShowBacklinks] = useState(true);
   const [showOutline, setShowOutline] = useState(false);
   const [showToolbar, setShowToolbar] = useState<boolean>(() => safeGetItem('notepaddy_show_toolbar') === 'true');
+  const [paperMode, setPaperMode] = useState<'default' | 'white' | 'lined-white' | 'lined-dark'>(() => {
+    const saved = safeGetItem('notepaddy_editor_paper');
+    if (saved === 'white' || saved === 'lined-white' || saved === 'lined-dark') return saved;
+    return 'default';
+  });
+  const [showPaperMenu, setShowPaperMenu] = useState(false);
+  const paperMenuRef = useRef<HTMLDivElement>(null);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const [hoveredCodePre, setHoveredCodePre] = useState<{ top: number; right: number; text: string } | null>(null);
@@ -843,15 +851,24 @@ export function Editor({
   };
 
   useEffect(() => {
-    if (!showMoreMenu) return;
+    if (!showMoreMenu && !showPaperMenu) return;
     const onDown = (e: MouseEvent) => {
       if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
         setShowMoreMenu(false);
       }
+      if (paperMenuRef.current && !paperMenuRef.current.contains(e.target as Node)) {
+        setShowPaperMenu(false);
+      }
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
-  }, [showMoreMenu]);
+  }, [showMoreMenu, showPaperMenu]);
+
+  const handleSelectPaperMode = (mode: 'default' | 'white' | 'lined-white' | 'lined-dark') => {
+    setPaperMode(mode);
+    safeSetItem('notepaddy_editor_paper', mode);
+    setShowPaperMenu(false);
+  };
 
   const toggleToolbar = () => {
     setShowToolbar((prev) => {
@@ -1368,6 +1385,66 @@ export function Editor({
                 </Tooltip>
               )}
 
+              {!isRawMode && (
+                <div className="relative" ref={paperMenuRef}>
+                  <Tooltip content="Paper & Lined Stationery" position="bottom">
+                    <button
+                      type="button"
+                      onClick={() => setShowPaperMenu((v) => !v)}
+                      className={cn(
+                        'p-1.5 rounded-lg transition-colors',
+                        paperMode !== 'default'
+                          ? 'text-sky-400 bg-sky-500/15'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                      )}
+                    >
+                      <NotebookPen size={15} />
+                    </button>
+                  </Tooltip>
+                  <AnimatePresence>
+                    {showPaperMenu && (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                        transition={{ duration: 0.13, ease: 'easeOut' }}
+                        className="absolute top-full right-0 mt-1.5 w-48 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xl rounded-xl p-1.5 z-40 text-xs flex flex-col gap-0.5 origin-top-right"
+                      >
+                        <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Page Background
+                        </div>
+                        {(
+                          [
+                            { id: 'default', label: 'Theme Default', swatch: 'bg-slate-900 border-slate-600' },
+                            { id: 'white', label: 'White Paper', swatch: 'bg-white border-slate-300' },
+                            { id: 'lined-white', label: 'Lined Notebook', swatch: 'bg-[#fffef9] border-blue-400' },
+                            { id: 'lined-dark', label: 'Dark Lined', swatch: 'bg-[#0b0e14] border-slate-500' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => handleSelectPaperMode(opt.id)}
+                            className={cn(
+                              'w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 transition-colors',
+                              paperMode === opt.id
+                                ? 'bg-sky-500/15 text-sky-600 dark:text-sky-300 font-medium'
+                                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                            )}
+                          >
+                            <span className="flex items-center gap-2">
+                              <span className={cn('w-3.5 h-3.5 rounded border shrink-0', opt.swatch)} />
+                              {opt.label}
+                            </span>
+                            {paperMode === opt.id && <Check size={12} className="text-sky-400 shrink-0" />}
+                          </button>
+                        ))}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )}
+
               <Tooltip content={note.isPinned ? 'Unpin Note' : 'Pin Note'} position="bottom">
                 <motion.button
                   whileTap={{ scale: 0.84 }}
@@ -1546,7 +1623,19 @@ export function Editor({
 
         {/* High-Contrast Writing Surface */}
         <div
-          className="print-editor-body flex-1 overflow-y-auto px-5 py-5 md:px-7 md:py-6 bg-white dark:bg-[#07080a] relative min-w-0 max-w-full"
+          className={cn(
+            'print-editor-body flex-1 overflow-y-auto px-5 py-5 md:px-7 md:py-6 bg-white dark:bg-[#07080a] relative min-w-0 max-w-full transition-colors duration-200',
+            !isRawMode && (paperMode === 'white' || paperMode === 'lined-white') && 'editor-paper-light',
+            !isRawMode && (paperMode === 'lined-white' || paperMode === 'lined-dark') && 'editor-lined',
+            !isRawMode && paperMode === 'lined-dark' && 'editor-lined-dark'
+          )}
+          style={
+            !isRawMode && (paperMode === 'lined-white' || paperMode === 'lined-dark')
+              ? ({
+                  '--nb-lh': editorFontSize === 'sm' ? '28px' : editorFontSize === 'lg' ? '36px' : '32px',
+                } as React.CSSProperties)
+              : undefined
+          }
           ref={contentRef}
           onDragEnter={(e) => {
             if (note.isTrashed || isRawMode) return;

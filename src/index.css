@@ -233,6 +233,129 @@
   text-decoration: line-through;
 }
 
+/* White Paper & Lined Notebook Stationery Modes */
+.editor-paper-light {
+  background-color: #ffffff !important;
+  color: #111827 !important;
+}
+
+.editor-paper-light .ProseMirror {
+  color: #111827 !important;
+  caret-color: #0f172a;
+}
+
+.editor-paper-light .ProseMirror h1,
+.editor-paper-light .ProseMirror h2,
+.editor-paper-light .ProseMirror h3,
+.editor-paper-light .ProseMirror strong {
+  color: #0f172a !important;
+}
+
+.editor-paper-light .ProseMirror blockquote {
+  border-left-color: #cbd5e1 !important;
+  color: #475569 !important;
+}
+
+.editor-paper-light .ProseMirror code {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+.editor-paper-light .ProseMirror pre code {
+  background: transparent !important;
+  color: #f8fafc !important;
+}
+
+.editor-paper-light .ProseMirror a.wikilink {
+  color: #6d28d9 !important;
+  border-bottom-color: #7c3aed !important;
+}
+
+.editor-paper-light .ProseMirror th {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+.editor-paper-light .ProseMirror td,
+.editor-paper-light .ProseMirror th {
+  border-color: #cbd5e1 !important;
+}
+
+/* Lined Notebook Stationery (text strictly adheres to ruled line height) */
+.editor-lined {
+  --nb-lh: 32px;
+  --nb-rule-color: rgba(59, 130, 246, 0.22);
+  --nb-margin-color: rgba(239, 68, 68, 0.32);
+  background-attachment: local !important;
+  background-image:
+    linear-gradient(
+      to right,
+      transparent 47px,
+      var(--nb-margin-color) 47px,
+      var(--nb-margin-color) 48px,
+      transparent 48px
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent calc(var(--nb-lh) - 1px),
+      var(--nb-rule-color) calc(var(--nb-lh) - 1px),
+      var(--nb-rule-color) var(--nb-lh)
+    );
+  padding-top: var(--nb-lh) !important;
+  padding-left: 62px !important;
+  padding-right: 28px !important;
+}
+
+.editor-lined.editor-paper-light {
+  background-color: #fffef9 !important;
+}
+
+.editor-lined.editor-lined-dark {
+  --nb-rule-color: rgba(148, 163, 184, 0.14);
+  --nb-margin-color: rgba(248, 113, 113, 0.22);
+}
+
+.editor-lined .ProseMirror {
+  line-height: var(--nb-lh) !important;
+}
+
+.editor-lined .ProseMirror p {
+  line-height: var(--nb-lh) !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  min-height: var(--nb-lh);
+}
+
+.editor-lined .ProseMirror h1,
+.editor-lined .ProseMirror h2,
+.editor-lined .ProseMirror h3 {
+  line-height: var(--nb-lh) !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.editor-lined .ProseMirror ul,
+.editor-lined .ProseMirror ol {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.editor-lined .ProseMirror li,
+.editor-lined .ProseMirror li p {
+  line-height: var(--nb-lh) !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.editor-lined .ProseMirror blockquote {
+  line-height: var(--nb-lh) !important;
+  margin-top: 0 !important;
+  margin-bottom: var(--nb-lh) !important;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
 .ProseMirror li p {
   margin-bottom: 0.25em;
 }
