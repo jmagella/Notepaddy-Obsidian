@@ -800,16 +800,26 @@ export function Sidebar({
 
         {/* Search, Tabs & Controls */}
         <div className="p-2.5 space-y-2 border-b border-slate-200 dark:border-slate-800 shrink-0">
-          <div className="relative">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+          <div className="relative flex items-center">
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <input
               ref={searchInputRef}
               type="text"
-              placeholder="Search notes... (Ctrl+K)"
+              placeholder="Filter sidebar..."
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 bg-slate-50 dark:bg-[#0b0d11] border border-slate-300 dark:border-sky-500/40 rounded-lg text-xs focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400/50 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors"
+              className="w-full pl-8 pr-14 py-1.5 bg-slate-50 dark:bg-[#0b0d11] border border-slate-300 dark:border-sky-500/40 rounded-lg text-xs focus:outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400/50 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors"
             />
+            {onOpenQuickSwitcher && (
+              <button
+                type="button"
+                onClick={onOpenQuickSwitcher}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-[9px] font-mono text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
+                title="Open Quick Switcher & Command Palette"
+              >
+                Ctrl+K
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-1 bg-slate-100 dark:bg-[#0b0d11] p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
@@ -1219,9 +1229,24 @@ export function Sidebar({
                           />
                           <span className="truncate">{note.title || 'Untitled Note'}</span>
                         </div>
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0">
-                          {format(note.updatedAt, 'MMM d')}
-                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className="text-[10px] text-slate-400 dark:text-slate-500 group-hover:hidden">
+                            {format(note.updatedAt, 'MMM d')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setShowMoveSubmenu(false);
+                              setNoteMenu({ noteId: note.id, x: rect.right + 4, y: rect.top });
+                            }}
+                            className="hidden group-hover:flex p-0.5 rounded hover:bg-black/15 dark:hover:bg-white/15 text-slate-500 dark:text-slate-300"
+                            title="Note actions"
+                          >
+                            <MoreHorizontal size={13} />
+                          </button>
+                        </div>
                       </div>
                     );
                   }
@@ -1409,11 +1434,46 @@ export function Sidebar({
                   </button>
                 </div>
                 {!isBasesCollapsed && totalItems > 0 && (
-                  <div className="space-y-1.5">
+                  <div className={listDensity === 'compact' ? 'space-y-0.5' : 'space-y-1.5'}>
                     {vaultBases
                       .filter((b) => !searchQuery || b.name.toLowerCase().includes(searchQuery.toLowerCase()))
                       .map((base) => {
                         const isSelected = selectedBaseId === base.id;
+                        if (listDensity === 'compact') {
+                          return (
+                            <div
+                              key={base.id}
+                              onClick={() => onSelectBase(base.id)}
+                              role="button"
+                              tabIndex={0}
+                              className={cn(
+                                'group w-full text-left px-2 py-1 rounded-md transition-all cursor-pointer flex items-center justify-between gap-2 text-xs',
+                                isSelected
+                                  ? 'bg-sky-500/15 text-slate-900 dark:text-white font-medium border border-sky-400/50'
+                                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 border border-transparent'
+                              )}
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                <Table size={12} className="text-violet-400 shrink-0" />
+                                <span className="truncate">{base.name}</span>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onDeleteBase(base.id);
+                                  }}
+                                  className="p-0.5 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/15 opacity-0 group-hover:opacity-100 transition-opacity"
+                                  title="Delete Base"
+                                >
+                                  <Trash2 size={11} />
+                                </button>
+                                <span className="text-[9px] font-mono text-slate-400 dark:text-slate-500">BASE</span>
+                              </div>
+                            </div>
+                          );
+                        }
                         return (
                           <div
                             key={base.id}
@@ -1459,6 +1519,41 @@ export function Sidebar({
                       .filter((c) => !searchQuery || c.name.toLowerCase().includes(searchQuery.toLowerCase()))
                       .map((canvas) => {
                         const isSelected = selectedCanvasId === canvas.id;
+                        if (listDensity === 'compact') {
+                          return (
+                            <div
+                              key={canvas.id}
+                              onClick={() => onSelectCanvas(canvas.id)}
+                              role="button"
+                              tabIndex={0}
+                              className={cn(
+                                'group w-full text-left px-2 py-1 rounded-md transition-all cursor-pointer flex items-center justify-between gap-2 text-xs',
+                                isSelected
+                                  ? 'bg-sky-500/15 text-slate-900 dark:text-white font-medium border border-sky-400/50'
+                                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 border border-transparent'
+                              )}
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                <LayoutDashboard size={12} className="text-amber-400 shrink-0" />
+                                <span className="truncate">{canvas.name}</span>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onDeleteCanvas(canvas.id);
+                                  }}
+                                  className="p-0.5 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/15 opacity-0 group-hover:opacity-100 transition-opacity"
+                                  title="Delete Canvas"
+                                >
+                                  <Trash2 size={11} />
+                                </button>
+                                <span className="text-[9px] font-mono text-slate-400 dark:text-slate-500">CANVAS</span>
+                              </div>
+                            </div>
+                          );
+                        }
                         return (
                           <div
                             key={canvas.id}
