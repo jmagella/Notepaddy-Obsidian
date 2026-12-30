@@ -1389,7 +1389,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setIsFocusMode(false)}
-            className="no-print fixed top-4 right-5 z-50 px-3 py-1.5 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 shadow-xl opacity-45 hover:opacity-100 transition-opacity cursor-pointer"
+            className="no-print fixed bottom-10 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 shadow-xl opacity-40 hover:opacity-100 transition-opacity cursor-pointer"
           >
             Exit Focus (Esc)
           </button>
